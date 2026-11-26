@@ -35,6 +35,37 @@ enum class MapId {
     Count = 4
 };
 
+enum class BotDifficulty {
+    Easy = 0,
+    Normal = 1,
+    Hard = 2
+};
+
+enum class BotArchetype {
+    Raider = 0,      // Aggressive thief, prioritizes raids & speed
+    Tycoon = 1,      // Economy builder, collects vault, buys & upgrades
+    Guardian = 2,    // Base defender, locks doors, bonks intruders
+    Opportunist = 3  // Strikes undefended bases & reacts to events
+};
+
+enum class BotGoal {
+    Idle = 0,
+    CollectVault,
+    BuyMarket,
+    UpgradeBase,
+    StealCreature,
+    ReturnStolen,
+    ChaseThief,
+    RetreatHeal
+};
+
+struct NavGrid {
+    int cols = 0;
+    int rows = 0;
+    float cellSize = 40.f;
+    std::vector<uint8_t> blocked; // 1 = blocked, 0 = walkable
+};
+
 struct MapDef {
     MapId id;
     const char* name;
@@ -254,11 +285,17 @@ struct Player {
     float flexTimer = 0.f;
     float flexCooldown = 0.f;
 
-    // Bot AI state
-    int botState = 0;               // 0=Collect, 1=Buy, 2=Steal, 3=Defend/Chase, 4=Upgrade
+    // Bot AI state (Utility AI + A* Pathfinding)
+    BotArchetype botArchetype = BotArchetype::Raider;
+    BotGoal botGoal = BotGoal::Idle;
     int botTargetCreatureId = -1;
+    int botTargetOfferIdx = -1;
     int botChasePlayerId = -1;
+    sf::Vector2f botGoalPos{0.f, 0.f};
+    std::vector<sf::Vector2f> botPath;
+    float botPathTimer = 0.f;
     float botDecisionTimer = 0.f;
+    float botOrbitSign = 1.f;
     float botDodgeTimer = 0.f;
     sf::Vector2f botDodgeDir{0.f, 0.f};
     sf::Vector2f botLastPos{0.f, 0.f};
@@ -323,6 +360,7 @@ struct GameSettings {
     GameMode mode = GameMode::SoloVsBots;
     int totalPlayers = 4;           // 2..10 total players (Humans + Bots)
     MapId mapId = MapId::ClassicArena;
+    BotDifficulty botDifficulty = BotDifficulty::Normal;
     int matchDurationSeconds = 180; // 180 (3m Demo), 600 (10m), 1500 (25m)
     float volume = 65.f;            // 0..100
     bool fullMapCamera = false;
@@ -361,6 +399,7 @@ struct GameState {
     std::vector<Projectile> projectiles;
     std::vector<sf::FloatRect> obstacles;
     sf::FloatRect marketZone;
+    NavGrid navGrid;
 
     // Market
     std::vector<MarketOffer> marketOffers;

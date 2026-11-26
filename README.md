@@ -90,7 +90,8 @@ Visi duomenys aprašyti paprastose `struct` struktūrose (`src/types.h`), o visa
 | `src/types.h` | Visi `enum` ir `struct` duomenų modeliai (`Player`, `Creature`, `Base`, `GameState`) |
 | `src/config.h` | Visos balanso konstantos, 7 būtybių lentelė ir LAN prievadai |
 | `src/game.h / .cpp` | Žaidimo paleidimas, `updateGame()`, skaičiavimo ir reitingų funkcijos |
-| `src/player.h / .cpp` | Fizika, kolizijos, Dash, **BONK**, Flex ir AI botų elgsena (su kliūčių apėjimu ir gynyba) |
+| `src/player.h / .cpp` | Fizika, kolizijos, Dash, **BONK** ir Counter-Flex valdymas |
+| `src/ai.h / .cpp` | **Grid A\*** kelio paieška, Utility AI, 4 botų asmenybės, Orbit-Weave ir 3 sudėtingumo lygiai (Easy/Normal/Hard) |
 | `src/creature.h / .cpp` | Būtybių kūrimas, Counter-Brainrot tikrinimas, šaudymas ir 7 sviedinių efektai |
 | `src/stealing.h / .cpp` | Vagystės progresas, nešimas, pametimas, aliarmas ir saugumo durys |
 | `src/economy.h / .cpp` | Pajamos, Vault surinkimas, turgaus pjedestalai, mutacijos, pardavimas ir patobulinimai |

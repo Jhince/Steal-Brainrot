@@ -29,6 +29,7 @@ add_executable(StealMyBrainrot
     src/main.cpp
     src/game.cpp
     src/player.cpp
+    src/ai.cpp
     src/creature.cpp
     src/stealing.cpp
     src/economy.cpp

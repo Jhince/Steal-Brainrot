@@ -1,4 +1,5 @@
 #include "render.h"
+#include "ai.h"
 #include "config.h"
 #include "creature.h"
 #include "economy.h"
@@ -1337,50 +1338,59 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
         drawText(window, rc, "Choose Players (2-10) & Map below, then steal rare brainrots!",
                  {W * 0.5f, 94.f}, 15, sf::Color(185, 225, 255), true);
 
-        // Quick Match Setup Box (Players 2..10 + 4 Themed Maps!)
+        // Quick Match Setup Box (Players 2..10 + Bot Difficulty + 4 Themed Maps!)
         const MapDef& mDef = Config::getMapDef(state.settings.mapId);
-        sf::RectangleShape setupBox({640.f, 112.f});
-        setupBox.setPosition(320.f, 114.f);
-        setupBox.setFillColor(sf::Color(28, 34, 52, 230));
+        sf::RectangleShape setupBox({680.f, 148.f});
+        setupBox.setPosition(300.f, 108.f);
+        setupBox.setFillColor(sf::Color(28, 34, 52, 232));
         setupBox.setOutlineThickness(2.5f);
         setupBox.setOutlineColor(mDef.marketOutline);
         window.draw(setupBox);
 
         // Row 1: Players / Bots count (2..10)
         int nP = std::clamp(state.settings.totalPlayers, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
-        drawText(window, rc, "PLAYERS (2-10):", {338.f, 132.f}, 16, sf::Color(255, 225, 110));
-        drawButton(window, rc, {505.f, 124.f, 44.f, 34.f}, "-", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 22);
-        drawText(window, rc, std::to_string(nP), {580.f, 141.f}, 24, sf::Color(135, 255, 150), true);
-        drawButton(window, rc, {610.f, 124.f, 44.f, 34.f}, "+", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 22);
+        drawText(window, rc, "PLAYERS (2-10):", {318.f, 124.f}, 15, sf::Color(255, 225, 110));
+        drawButton(window, rc, {485.f, 117.f, 40.f, 32.f}, "-", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 21);
+        drawText(window, rc, std::to_string(nP), {555.f, 133.f}, 23, sf::Color(135, 255, 150), true);
+        drawButton(window, rc, {585.f, 117.f, 40.f, 32.f}, "+", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 21);
         drawText(window, rc, "Solo: 1 + " + std::to_string(nP - 1) + " Bots  |  2P: 2 + " + std::to_string(nP - 2) + " Bots",
-                 {670.f, 133.f}, 13, sf::Color(200, 225, 245));
+                 {642.f, 125.f}, 13, sf::Color(200, 225, 245));
 
-        // Row 2: Map Selector (4 Maps)
-        drawText(window, rc, "MAP:", {338.f, 178.f}, 16, sf::Color(255, 225, 110));
-        drawButton(window, rc, {410.f, 169.f, 44.f, 34.f}, "<", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
-        drawText(window, rc, mDef.name, {675.f, 178.f}, 17, mDef.marketOutline, true);
-        drawText(window, rc, mDef.subtitle, {675.f, 200.f}, 11, sf::Color(190, 210, 235), true, false);
-        drawButton(window, rc, {898.f, 169.f, 44.f, 34.f}, ">", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
+        // Row 2: Bot Difficulty (Easy / Normal / Hard)
+        drawText(window, rc, "BOT AI:", {318.f, 166.f}, 15, sf::Color(255, 225, 110));
+        drawButton(window, rc, {410.f, 158.f, 145.f, 32.f}, "EASY",
+                   state.settings.botDifficulty == BotDifficulty::Easy ? sf::Color(48, 165, 95) : sf::Color(55, 65, 88), mouseUi, sf::Color::White, 15);
+        drawButton(window, rc, {568.f, 158.f, 145.f, 32.f}, "NORMAL",
+                   state.settings.botDifficulty == BotDifficulty::Normal ? sf::Color(60, 130, 215) : sf::Color(55, 65, 88), mouseUi, sf::Color::White, 15);
+        drawButton(window, rc, {726.f, 158.f, 145.f, 32.f}, "HARD (SMART)",
+                   state.settings.botDifficulty == BotDifficulty::Hard ? sf::Color(195, 60, 75) : sf::Color(55, 65, 88), mouseUi, sf::Color::White, 14);
+
+        // Row 3: Map Selector (4 Maps)
+        drawText(window, rc, "MAP:", {318.f, 209.f}, 15, sf::Color(255, 225, 110));
+        drawButton(window, rc, {410.f, 200.f, 42.f, 34.f}, "<", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
+        drawText(window, rc, mDef.name, {688.f, 209.f}, 17, mDef.marketOutline, true);
+        drawText(window, rc, mDef.subtitle, {688.f, 232.f}, 11, sf::Color(190, 210, 235), true, false);
+        drawButton(window, rc, {922.f, 200.f, 42.f, 34.f}, ">", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
 
         // Main Action Buttons
-        drawButton(window, rc, {415.f, 242.f, 450.f, 48.f},
-                   "PLAY SOLO (You + " + std::to_string(nP - 1) + " AI Bots)",
-                   sf::Color(48, 155, 92), mouseUi, sf::Color(150, 255, 180), 20);
-        drawButton(window, rc, {415.f, 300.f, 450.f, 48.f},
+        drawButton(window, rc, {415.f, 270.f, 450.f, 46.f},
+                   "PLAY SOLO (You + " + std::to_string(nP - 1) + " " + getDifficultyName(state.settings.botDifficulty) + " Bots)",
+                   sf::Color(48, 155, 92), mouseUi, sf::Color(150, 255, 180), 19);
+        drawButton(window, rc, {415.f, 324.f, 450.f, 46.f},
                    "PLAY LOCAL 2P (2 Players + " + std::to_string(nP - 2) + " Bots)",
-                   sf::Color(60, 125, 215), mouseUi, sf::Color(155, 215, 255), 20);
-        drawButton(window, rc, {415.f, 358.f, 450.f, 48.f},
+                   sf::Color(60, 125, 215), mouseUi, sf::Color(155, 215, 255), 19);
+        drawButton(window, rc, {415.f, 378.f, 450.f, 46.f},
                    "LAN MULTIPLAYER (Host / Join up to " + std::to_string(nP) + "P)",
-                   sf::Color(145, 70, 195), mouseUi, sf::Color(235, 175, 255), 19);
-        drawButton(window, rc, {415.f, 416.f, 220.f, 44.f},
+                   sf::Color(145, 70, 195), mouseUi, sf::Color(235, 175, 255), 18);
+        drawButton(window, rc, {415.f, 434.f, 220.f, 42.f},
                    "SETTINGS (" + std::to_string(state.settings.matchDurationSeconds / 60) + "m)",
-                   sf::Color(85, 85, 150), mouseUi, sf::Color::White, 16);
-        drawButton(window, rc, {645.f, 416.f, 220.f, 44.f}, "HALL OF FAME",
-                   sf::Color(190, 145, 40), mouseUi, sf::Color(255, 230, 120), 16);
-        drawButton(window, rc, {415.f, 470.f, 220.f, 44.f}, "HOW TO PLAY",
-                   sf::Color(175, 110, 45), mouseUi, sf::Color(255, 215, 130), 16);
-        drawButton(window, rc, {645.f, 470.f, 220.f, 44.f}, "QUIT",
-                   sf::Color(165, 50, 60), mouseUi, sf::Color(255, 150, 160), 17);
+                   sf::Color(85, 85, 150), mouseUi, sf::Color::White, 15);
+        drawButton(window, rc, {645.f, 434.f, 220.f, 42.f}, "HALL OF FAME",
+                   sf::Color(190, 145, 40), mouseUi, sf::Color(255, 230, 120), 15);
+        drawButton(window, rc, {415.f, 484.f, 220.f, 42.f}, "HOW TO PLAY",
+                   sf::Color(175, 110, 45), mouseUi, sf::Color(255, 215, 130), 15);
+        drawButton(window, rc, {645.f, 484.f, 220.f, 42.f}, "QUIT",
+                   sf::Color(165, 50, 60), mouseUi, sf::Color(255, 150, 160), 16);
     } else if (state.screen == GameScreen::Settings) {
         drawText(window, rc, "GAME SETTINGS (Auto-Saved)", {W * 0.5f, 95.f}, 42, sf::Color(255, 220, 80), true);
 
@@ -1613,52 +1623,64 @@ void renderFrame(sf::RenderWindow& window, RenderContext& rc, const GameState& s
 
 void handleMenuClick(GameState& state, NetworkState& net, sf::Vector2f m) {
     if (state.screen == GameScreen::MainMenu) {
-        // Quick Setup controls: Players (2..10) & Map (4 Maps)
-        if (sf::FloatRect(505.f, 124.f, 44.f, 34.f).contains(m)) {
+        // Quick Setup controls: Players (2..10), Bot Difficulty, & Map (4 Maps)
+        if (sf::FloatRect(485.f, 117.f, 40.f, 32.f).contains(m)) {
             state.settings.totalPlayers = std::max(Config::MIN_PLAYERS, state.settings.totalPlayers - 1);
             queueSound(state, SoundId::UiClick);
             saveSettings(state.settings);
-        } else if (sf::FloatRect(610.f, 124.f, 44.f, 34.f).contains(m)) {
+        } else if (sf::FloatRect(585.f, 117.f, 40.f, 32.f).contains(m)) {
             state.settings.totalPlayers = std::min(Config::MAX_PLAYERS, state.settings.totalPlayers + 1);
             queueSound(state, SoundId::UiClick);
             saveSettings(state.settings);
-        } else if (sf::FloatRect(410.f, 169.f, 44.f, 34.f).contains(m)) {
+        } else if (sf::FloatRect(410.f, 158.f, 145.f, 32.f).contains(m)) {
+            state.settings.botDifficulty = BotDifficulty::Easy;
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(568.f, 158.f, 145.f, 32.f).contains(m)) {
+            state.settings.botDifficulty = BotDifficulty::Normal;
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(726.f, 158.f, 145.f, 32.f).contains(m)) {
+            state.settings.botDifficulty = BotDifficulty::Hard;
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(410.f, 200.f, 42.f, 34.f).contains(m)) {
             int cnt = static_cast<int>(MapId::Count);
             int cur = static_cast<int>(state.settings.mapId);
             state.settings.mapId = static_cast<MapId>((cur + cnt - 1) % cnt);
             queueSound(state, SoundId::UiClick);
             saveSettings(state.settings);
-        } else if (sf::FloatRect(898.f, 169.f, 44.f, 34.f).contains(m)) {
+        } else if (sf::FloatRect(922.f, 200.f, 42.f, 34.f).contains(m)) {
             int cnt = static_cast<int>(MapId::Count);
             int cur = static_cast<int>(state.settings.mapId);
             state.settings.mapId = static_cast<MapId>((cur + 1) % cnt);
             queueSound(state, SoundId::UiClick);
             saveSettings(state.settings);
-        } else if (sf::FloatRect(415.f, 242.f, 450.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 270.f, 450.f, 46.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.settings.mode = GameMode::SoloVsBots;
             startNewMatch(state);
-        } else if (sf::FloatRect(415.f, 300.f, 450.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 324.f, 450.f, 46.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.settings.mode = GameMode::Local2P;
             startNewMatch(state);
-        } else if (sf::FloatRect(415.f, 358.f, 450.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 378.f, 450.f, 46.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.screen = GameScreen::LanLobby;
-        } else if (sf::FloatRect(415.f, 416.f, 220.f, 44.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 434.f, 220.f, 42.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             state.screen = GameScreen::Settings;
-        } else if (sf::FloatRect(645.f, 416.f, 220.f, 44.f).contains(m)) {
+        } else if (sf::FloatRect(645.f, 434.f, 220.f, 42.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             loadHighScores(state.highScores);
             state.screen = GameScreen::HighScores;
-        } else if (sf::FloatRect(415.f, 470.f, 220.f, 44.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 484.f, 220.f, 42.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             state.screen = GameScreen::Help;
-        } else if (sf::FloatRect(645.f, 470.f, 220.f, 44.f).contains(m)) {
+        } else if (sf::FloatRect(645.f, 484.f, 220.f, 42.f).contains(m)) {
             state.quitRequested = true;
         }
     } else if (state.screen == GameScreen::Settings) {

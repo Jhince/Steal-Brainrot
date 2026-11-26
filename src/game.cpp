@@ -1,4 +1,5 @@
 #include "game.h"
+#include "ai.h"
 #include "config.h"
 #include "creature.h"
 #include "economy.h"
@@ -446,12 +447,15 @@ void startNewMatch(GameState& state) {
         } else {
             p.name = botNames[i % 10];
         }
-        p.botDecisionTimer = randFloat(0.4f, 1.4f);
+        p.botArchetype = static_cast<BotArchetype>(i % 4);
+        p.botOrbitSign = (i % 2 == 0) ? 1.f : -1.f;
+        p.botDecisionTimer = randFloat(0.2f, 0.7f);
         state.players.push_back(p);
     }
 
-    // Generate themed map obstacles
+    // Generate themed map obstacles and build A* Navigation Grid for bots
     generateMapObstacles(state);
+    buildNavGrid(state);
 
     // Give each player 2 starter creatures so income & stealing begin immediately!
     for (int i = 0; i < numPlayers; ++i) {

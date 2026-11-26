@@ -38,6 +38,11 @@ void loadSettings(GameSettings& settings) {
             if (in >> m && m >= 0 && m < static_cast<int>(MapId::Count)) {
                 settings.mapId = static_cast<MapId>(m);
             }
+        } else if (key == "botDifficulty") {
+            int d = 1;
+            if (in >> d && d >= 0 && d <= 2) {
+                settings.botDifficulty = static_cast<BotDifficulty>(d);
+            }
         }
     }
 }
@@ -51,6 +56,7 @@ void saveSettings(const GameSettings& settings) {
     out << "lanIp " << (settings.lanIp.empty() ? "127.0.0.1" : settings.lanIp) << "\n";
     out << "totalPlayers " << std::clamp(settings.totalPlayers, 2, 10) << "\n";
     out << "mapId " << static_cast<int>(settings.mapId) << "\n";
+    out << "botDifficulty " << static_cast<int>(settings.botDifficulty) << "\n";
 }
 
 void loadHighScores(std::vector<HighScoreEntry>& highScores) {
