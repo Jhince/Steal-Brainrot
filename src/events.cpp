@@ -49,7 +49,7 @@ void updateRandomEvents(GameState& state, float dt) {
             if (state.rainSpawnTimer <= 0.f) {
                 state.rainSpawnTimer = 0.42f;
                 Projectile pr;
-                pr.pos = {randFloat(80.f, Config::WORLD_WIDTH - 80.f), 10.f};
+                pr.pos = {randFloat(80.f, state.worldWidth - 80.f), 10.f};
                 pr.vel = {randFloat(-70.f, 70.f), randFloat(220.f, 320.f)};
                 pr.type = ProjectileType::Rain67;
                 pr.ownerPlayerId = -1;

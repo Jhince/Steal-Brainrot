@@ -235,14 +235,15 @@ int main() {
             }
             updateNetworkClient(net, state, dt, localMove, localSteal);
         } else {
-            // Solo, Local 2P, or LAN Host (authoritative simulation)
-            std::vector<sf::Vector2f> moveInputs(4, {0.f, 0.f});
-            std::vector<bool> stealHeld(4, false);
-            std::vector<bool> dashPressed(4, false);
-            std::vector<bool> flexPressed(4, false);
-            std::vector<bool> doorPressed(4, false);
-            std::vector<bool> bonkPressed(4, false);
-            std::vector<bool> sellPressed(4, false);
+            // Solo, Local 2P, or LAN Host (authoritative simulation for 2..10 players)
+            size_t pCount = std::max<size_t>(state.players.size(), 2);
+            std::vector<sf::Vector2f> moveInputs(pCount, {0.f, 0.f});
+            std::vector<bool> stealHeld(pCount, false);
+            std::vector<bool> dashPressed(pCount, false);
+            std::vector<bool> flexPressed(pCount, false);
+            std::vector<bool> doorPressed(pCount, false);
+            std::vector<bool> bonkPressed(pCount, false);
+            std::vector<bool> sellPressed(pCount, false);
 
             if (state.activeModal == ActiveModal::None) {
                 if (sf::Keyboard::isKeyPressed(sf::Keyboard::W)) moveInputs[0].y -= 1.f;
@@ -251,7 +252,7 @@ int main() {
                 if (sf::Keyboard::isKeyPressed(sf::Keyboard::D)) moveInputs[0].x += 1.f;
                 stealHeld[0] = sf::Keyboard::isKeyPressed(sf::Keyboard::E);
 
-                if (state.settings.mode == GameMode::Local2P) {
+                if (state.settings.mode == GameMode::Local2P && pCount > 1) {
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up)) moveInputs[1].y -= 1.f;
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down)) moveInputs[1].y += 1.f;
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left)) moveInputs[1].x -= 1.f;
@@ -267,7 +268,7 @@ int main() {
             bonkPressed[0] = p1BonkPressed;
             sellPressed[0] = p1SellPressed;
 
-            if (state.settings.mode == GameMode::Local2P) {
+            if (state.settings.mode == GameMode::Local2P && pCount > 1) {
                 dashPressed[1] = p2DashPressed;
                 flexPressed[1] = p2FlexPressed;
                 doorPressed[1] = p2DoorPressed;
@@ -275,10 +276,10 @@ int main() {
                 sellPressed[1] = p2SellPressed;
             }
 
-            // Merge remote LAN client inputs into slots 1..3
+            // Merge remote LAN client inputs into slots 1..9
             if (net.isHost) {
-                for (int i = 1; i < 4; ++i) {
-                    if (i < static_cast<int>(state.players.size()) && state.players[i].isRemote) {
+                for (int i = 1; i < static_cast<int>(state.players.size()) && i < Config::MAX_PLAYERS; ++i) {
+                    if (state.players[i].isRemote) {
                         moveInputs[i] = net.remoteMove[i];
                         stealHeld[i] = net.remoteSteal[i];
                         dashPressed[i] = net.remoteDash[i];

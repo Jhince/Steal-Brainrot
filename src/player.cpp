@@ -37,8 +37,8 @@ static void resolveCircleRect(sf::Vector2f& pos, float radius, const sf::FloatRe
 }
 
 void resolvePlayerCollisions(GameState& state, Player& p) {
-    p.pos.x = std::clamp(p.pos.x, p.radius + 4.f, Config::WORLD_WIDTH - p.radius - 4.f);
-    p.pos.y = std::clamp(p.pos.y, p.radius + 4.f, Config::WORLD_HEIGHT - p.radius - 4.f);
+    p.pos.x = std::clamp(p.pos.x, p.radius + 4.f, state.worldWidth - p.radius - 4.f);
+    p.pos.y = std::clamp(p.pos.y, p.radius + 4.f, state.worldHeight - p.radius - 4.f);
 
     for (const auto& obs : state.obstacles) {
         resolveCircleRect(p.pos, p.radius, obs);
@@ -264,14 +264,14 @@ void updatePlayerPhysics(GameState& state, Player& p, float dt, sf::Vector2f mov
 }
 
 static sf::Vector2f getBaseDoorEntryOutside(const Base& b) {
-    bool isTop = (b.ownerId == 0 || b.ownerId == 1);
+    bool isTop = b.doorOnBottom;
     float cx = b.doorRect.left + b.doorRect.width * 0.5f;
     float cy = isTop ? (b.doorRect.top + b.doorRect.height + 42.f) : (b.doorRect.top - 42.f);
     return {cx, cy};
 }
 
 static sf::Vector2f getBaseDoorEntryInside(const Base& b) {
-    bool isTop = (b.ownerId == 0 || b.ownerId == 1);
+    bool isTop = b.doorOnBottom;
     float cx = b.doorRect.left + b.doorRect.width * 0.5f;
     float cy = isTop ? (b.doorRect.top - 48.f) : (b.doorRect.top + b.doorRect.height + 48.f);
     return {cx, cy};
@@ -288,7 +288,7 @@ static sf::Vector2f computeSmartMoveDir(const GameState& state, const Player& bo
         bool botIn = innerBounds.contains(bot.pos);
         bool goalIn = b.bounds.contains(goal);
 
-        bool isTop = (b.ownerId == 0 || b.ownerId == 1);
+        bool isTop = b.doorOnBottom;
         float doorMinX = b.doorRect.left + 22.f;
         float doorMaxX = b.doorRect.left + b.doorRect.width - 22.f;
         bool alignedWithDoorX = (bot.pos.x >= doorMinX && bot.pos.x <= doorMaxX);

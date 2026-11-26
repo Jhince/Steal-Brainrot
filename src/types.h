@@ -21,10 +21,30 @@ enum class GameScreen {
 };
 
 enum class GameMode {
-    SoloVsBots,   // 1 Human + 3 AI Bots
-    Local2P,      // 2 Humans (WASD + Arrows) + 2 AI Bots
+    SoloVsBots,   // 1 Human + (N-1) AI Bots
+    Local2P,      // 2 Humans (WASD + Arrows) + (N-2) AI Bots
     LanHost,      // Authoritative Server Host + Remote Clients + AI Bots
     LanClient     // Remote Client connected to Host
+};
+
+enum class MapId {
+    ClassicArena = 0,
+    FrostFortress = 1,
+    VolcanoVault = 2,
+    NeonGrid67 = 3,
+    Count = 4
+};
+
+struct MapDef {
+    MapId id;
+    const char* name;
+    const char* subtitle;
+    sf::Color floorColor;
+    sf::Color gridColor;
+    sf::Color wallFill;
+    sf::Color wallOutline;
+    sf::Color marketFill;
+    sf::Color marketOutline;
 };
 
 enum class Rarity {
@@ -151,6 +171,7 @@ struct Projectile {
 
 struct Base {
     int ownerId = 0;
+    bool doorOnBottom = true;       // True for top-row bases, false for bottom-row bases
     sf::FloatRect bounds;
     sf::Vector2f spawnPos{0.f, 0.f};
     sf::Vector2f vaultPos{0.f, 0.f};
@@ -300,6 +321,8 @@ struct HighScoreEntry {
 
 struct GameSettings {
     GameMode mode = GameMode::SoloVsBots;
+    int totalPlayers = 4;           // 2..10 total players (Humans + Bots)
+    MapId mapId = MapId::ClassicArena;
     int matchDurationSeconds = 180; // 180 (3m Demo), 600 (10m), 1500 (25m)
     float volume = 65.f;            // 0..100
     bool fullMapCamera = false;
@@ -310,9 +333,13 @@ struct GameState {
     GameScreen screen = GameScreen::MainMenu;
     GameSettings settings;
 
-    int localPlayerId = 0;          // 0 for Solo/2P/Host; 1..3 for LAN Client
+    int localPlayerId = 0;          // 0 for Solo/2P/Host; 1..9 for LAN Client
     ActiveModal activeModal = ActiveModal::None;
     int modalPlayerId = 0;
+
+    // Dynamic world dimensions (scales cleanly for 2..10 players)
+    float worldWidth = 1600.f;
+    float worldHeight = 1200.f;
 
     // LAN Lobby UI state
     std::string lanStatusText = "Choose Host or Join a LAN game (TCP + UDP)";

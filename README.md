@@ -8,10 +8,16 @@
 
 ## Pagrindinės funkcijos
 
-- **3 žaidimo režimai:**
-  - **Solo vs 3 AI Bots** – žaidžiate prieš 3 protingus AI botus (su kliūčių apėjimu ir aktyvia gynyba – botai patys vejasi ir *Bonk*'ina vagis!).
-  - **Local 2P (+ 2 AI Bots)** – 2 žaidėjai viename ekrane (`WASD` prieš `Rodykles`) + 2 botai, abu gali vienu metu apsipirkinėti ant fizinių turgaus pjedestalų!
-  - **LAN Multiplayer (Host / Join)** – server-authoritative hibridinė **TCP + UDP** tinklo architektūra (`sf::TcpListener` / `sf::TcpSocket` pirkimams ir veiksmams + 30 Hz `sf::UdpSocket` judėjimui ir būsenos sinchronizacijai). Veikia ir per `127.0.0.1` paleidus du langus tame pačiame kompiuteryje!
+- **3 žaidimo režimai ir 2–10 žaidėjų / botų pasirinkimas:**
+  - Pagrindiniame meniu galima patogiai pasirinkti bendrą dalyvių skaičių (**2–10**):
+    - **Solo vs AI Bots** – jūs + nuo **1 iki 9** protingų AI botų (su kliūčių apėjimu ir aktyvia gynyba!).
+    - **Local 2P (+ Bots)** – 2 žaidėjai viename ekrane (`WASD` prieš `Rodykles`) + **0–8** AI botai.
+    - **LAN Multiplayer (Host / Join iki 10 žaidėjų)** – server-authoritative hibridinė **TCP + UDP** tinklo architektūra su saugiu numatytuoju `LOCALHOST ONLY` (127.0.0.1) režimu ir `sessionToken` autentifikavimu.
+- **4 skirtingi žemėlapiai (pasirenkami pagrindiniame meniu, automatiškai prisitaiko prie 2–10 bazių):**
+  1. **CLASSIC BRAINROT PARK** – subalansuota žalia arena su simetriškomis priedangos kolonomis.
+  2. **FRIDGERINO ICE LAB** – užšalusi laboratorija su ilgais ledo bunkeriais ir taktinėmis linijomis.
+  3. **OHIO LAVA CITADEL** – obsidiano tvirtovė su magmos gyslomis ir siaurais pabėgimo koridoriais.
+  4. **CYBER 67 METROPOLIS** – neoninis synthwave labirintas greitiems *Dash* manevrams.
 - **7 unikalios *Brainrot* būtybės** su skirtingais sviediniais ir efektais:
   1. **Bananini Criminalini** *(Common)* – bananų žievelės (priverčia slysti!)
   2. **Fridgerino** *(Common)* – ledo kubeliai (sulėtina 45 %)

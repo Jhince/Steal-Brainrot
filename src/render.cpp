@@ -404,14 +404,15 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
     bool useFullMap = (state.settings.mode == GameMode::Local2P) || state.settings.fullMapCamera;
 
     if (useFullMap) {
-        rc.worldView = sf::View(sf::FloatRect(0.f, 0.f, Config::WORLD_WIDTH, Config::WORLD_HEIGHT));
-        outCamCenter = {Config::WORLD_WIDTH * 0.5f, Config::WORLD_HEIGHT * 0.5f};
+        rc.worldView = sf::View(sf::FloatRect(0.f, 0.f, state.worldWidth, state.worldHeight));
+        outCamCenter = {state.worldWidth * 0.5f, state.worldHeight * 0.5f};
     } else {
-        sf::Vector2f center = state.players.empty() ? sf::Vector2f(800.f, 600.f) : state.players[camPid].pos;
+        sf::Vector2f center = state.players.empty() ? sf::Vector2f(state.worldWidth * 0.5f, state.worldHeight * 0.5f)
+                                                    : state.players[camPid].pos;
         float halfW = Config::WINDOW_WIDTH * 0.5f;
         float halfH = Config::WINDOW_HEIGHT * 0.5f;
-        center.x = std::clamp(center.x, halfW, Config::WORLD_WIDTH - halfW);
-        center.y = std::clamp(center.y, halfH, Config::WORLD_HEIGHT - halfH);
+        center.x = std::clamp(center.x, halfW, std::max(halfW, state.worldWidth - halfW));
+        center.y = std::clamp(center.y, halfH, std::max(halfH, state.worldHeight - halfH));
         outCamCenter = center;
         rc.worldView = sf::View(center, {static_cast<float>(Config::WINDOW_WIDTH),
                                          static_cast<float>(Config::WINDOW_HEIGHT)});
@@ -425,29 +426,57 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
 
     window.setView(rc.worldView);
 
-    // 1. Arena floor + subtle grid
-    sf::RectangleShape bg({Config::WORLD_WIDTH, Config::WORLD_HEIGHT});
-    bg.setFillColor(sf::Color(34, 48, 42));
+    const MapDef& mapDef = Config::getMapDef(state.settings.mapId);
+
+    // 1. Map-themed arena floor + grid + atmospheric details
+    sf::RectangleShape bg({state.worldWidth, state.worldHeight});
+    bg.setFillColor(mapDef.floorColor);
     window.draw(bg);
 
     sf::VertexArray grid(sf::Lines);
-    sf::Color gridCol(45, 62, 54);
-    for (float x = 0.f; x <= Config::WORLD_WIDTH; x += 80.f) {
-        grid.append({{x, 0.f}, gridCol});
-        grid.append({{x, Config::WORLD_HEIGHT}, gridCol});
+    for (float x = 0.f; x <= state.worldWidth; x += 80.f) {
+        grid.append({{x, 0.f}, mapDef.gridColor});
+        grid.append({{x, state.worldHeight}, mapDef.gridColor});
     }
-    for (float y = 0.f; y <= Config::WORLD_HEIGHT; y += 80.f) {
-        grid.append({{0.f, y}, gridCol});
-        grid.append({{Config::WORLD_WIDTH, y}, gridCol});
+    for (float y = 0.f; y <= state.worldHeight; y += 80.f) {
+        grid.append({{0.f, y}, mapDef.gridColor});
+        grid.append({{state.worldWidth, y}, mapDef.gridColor});
     }
     window.draw(grid);
+
+    // Extra visual flavor per map theme
+    if (state.settings.mapId == MapId::VolcanoVault) {
+        // Glowing magma veins across the mid-field
+        sf::RectangleShape vein({state.worldWidth - 160.f, 4.f});
+        vein.setPosition(80.f, state.worldHeight * 0.5f - 2.f);
+        vein.setFillColor(sf::Color(255, 110, 35, 95));
+        window.draw(vein);
+    } else if (state.settings.mapId == MapId::NeonGrid67) {
+        // Cyber synthwave horizon accent lanes
+        sf::RectangleShape lane1({state.worldWidth, 3.f});
+        lane1.setPosition(0.f, state.worldHeight * 0.5f - 190.f);
+        lane1.setFillColor(sf::Color(80, 240, 255, 70));
+        window.draw(lane1);
+        lane1.setPosition(0.f, state.worldHeight * 0.5f + 187.f);
+        lane1.setFillColor(sf::Color(255, 75, 225, 70));
+        window.draw(lane1);
+    } else if (state.settings.mapId == MapId::FrostFortress) {
+        // Icy frost arena ring around center
+        sf::CircleShape frostRing(255.f);
+        frostRing.setOrigin(255.f, 255.f);
+        frostRing.setPosition(state.worldWidth * 0.5f, state.worldHeight * 0.5f);
+        frostRing.setFillColor(sf::Color::Transparent);
+        frostRing.setOutlineThickness(3.f);
+        frostRing.setOutlineColor(sf::Color(140, 225, 255, 55));
+        window.draw(frostRing);
+    }
 
     // 2. Central Market Safe Zone + 5 Physical Creature Pedestals!
     sf::RectangleShape mkt({state.marketZone.width, state.marketZone.height});
     mkt.setPosition(state.marketZone.left, state.marketZone.top);
-    mkt.setFillColor(sf::Color(42, 66, 86, 210));
+    mkt.setFillColor(mapDef.marketFill);
     mkt.setOutlineThickness(4.f);
-    mkt.setOutlineColor(sf::Color(255, 210, 75));
+    mkt.setOutlineColor(mapDef.marketOutline);
     window.draw(mkt);
 
     drawText(window, rc, "CENTRAL MARKET (SAFE ZONE) - Restock " + std::to_string(static_cast<int>(state.marketRefreshTimer) + 1) + "s",
@@ -548,13 +577,13 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         }
     }
 
-    // 4. Obstacles & Base Walls
+    // 4. Map-themed Obstacles & Base Walls
     for (const auto& obs : state.obstacles) {
         sf::RectangleShape r({obs.width, obs.height});
         r.setPosition(obs.left, obs.top);
-        r.setFillColor(sf::Color(68, 76, 88));
+        r.setFillColor(mapDef.wallFill);
         r.setOutlineThickness(2.f);
-        r.setOutlineColor(sf::Color(102, 114, 130));
+        r.setOutlineColor(mapDef.wallOutline);
         window.draw(r);
     }
 
@@ -911,17 +940,30 @@ static void renderHUD(sf::RenderWindow& window, const RenderContext& rc, const G
                              + "   HP: " + std::to_string(p2.hp),
                  {W - 307.f, 72.f}, 14, sf::Color(210, 225, 240));
     } else {
-        sf::RectangleShape lb({255.f, 110.f});
-        lb.setPosition(W - 269.f, 12.f);
-        lb.setFillColor(sf::Color(18, 22, 32, 210));
+        // Sort players by live income so 2..10 player matches always show Top 5 cleanly!
+        std::vector<int> rankedIds;
+        for (const auto& pl : state.players) rankedIds.push_back(pl.id);
+        std::sort(rankedIds.begin(), rankedIds.end(), [&](int a, int b) {
+            return getPlayerIncomePerSec(state, a) > getPlayerIncomePerSec(state, b);
+        });
+
+        size_t showCount = std::min<size_t>(rankedIds.size(), 5);
+        float boxH = 38.f + static_cast<float>(showCount) * 18.f;
+        sf::RectangleShape lb({268.f, boxH});
+        lb.setPosition(W - 282.f, 12.f);
+        lb.setFillColor(sf::Color(18, 22, 32, 215));
         lb.setOutlineThickness(2.f);
         lb.setOutlineColor(sf::Color(90, 105, 130));
         window.draw(lb);
-        drawText(window, rc, "LIVE INCOME RANK", {W - 142.f, 26.f}, 13, sf::Color(255, 220, 95), true);
-        for (size_t i = 0; i < state.players.size(); ++i) {
-            const auto& pl = state.players[i];
-            std::string row = pl.name + ": " + formatMoney(getPlayerIncomePerSec(state, pl.id)) + "/s (" + std::to_string(pl.stealsCompleted) + " steals)";
-            drawText(window, rc, row, {W - 258.f, 42.f + static_cast<float>(i) * 18.f}, 12, pl.color);
+
+        drawText(window, rc, "TOP INCOME (" + std::to_string(state.players.size()) + "P)",
+                 {W - 148.f, 26.f}, 13, sf::Color(255, 220, 95), true);
+        for (size_t i = 0; i < showCount; ++i) {
+            const auto& pl = state.players[rankedIds[i]];
+            std::string row = "#" + std::to_string(i + 1) + " " + pl.name + ": "
+                            + formatMoney(getPlayerIncomePerSec(state, pl.id)) + "/s ("
+                            + std::to_string(pl.stealsCompleted) + ")";
+            drawText(window, rc, row, {W - 272.f, 40.f + static_cast<float>(i) * 18.f}, 12, pl.color);
         }
     }
 
@@ -1089,8 +1131,8 @@ static void renderHUD(sf::RenderWindow& window, const RenderContext& rc, const G
         }
     }
 
-    // Bottom-right Minimap
-    float mmW = 192.f, mmH = 144.f;
+    // Bottom-right Minimap (scales dynamically to 2..10 player worldWidth/worldHeight)
+    float mmW = 208.f, mmH = 132.f;
     float mmX = W - mmW - 14.f, mmY = H - mmH - 14.f;
     sf::RectangleShape mmBg({mmW, mmH});
     mmBg.setPosition(mmX, mmY);
@@ -1099,8 +1141,8 @@ static void renderHUD(sf::RenderWindow& window, const RenderContext& rc, const G
     mmBg.setOutlineColor(sf::Color(110, 130, 155));
     window.draw(mmBg);
 
-    float sx = mmW / Config::WORLD_WIDTH;
-    float sy = mmH / Config::WORLD_HEIGHT;
+    float sx = mmW / state.worldWidth;
+    float sy = mmH / state.worldHeight;
 
     sf::RectangleShape mmMkt({state.marketZone.width * sx, state.marketZone.height * sy});
     mmMkt.setPosition(mmX + state.marketZone.left * sx, mmY + state.marketZone.top * sy);
@@ -1291,17 +1333,54 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
                                {x, y}, state.elapsedTime * 4.f + static_cast<float>(i), false, state.elapsedTime);
         }
 
-        drawText(window, rc, "STEAL MY BRAINROT", {W * 0.5f, 78.f}, 54, sf::Color(255, 215, 55), true);
-        drawText(window, rc, "Steal rare creatures, BONK rival thieves, exploit Counter-Brainrot rivalries!",
-                 {W * 0.5f, 128.f}, 17, sf::Color(185, 225, 255), true);
+        drawText(window, rc, "STEAL MY BRAINROT", {W * 0.5f, 52.f}, 48, sf::Color(255, 215, 55), true);
+        drawText(window, rc, "Choose Players (2-10) & Map below, then steal rare brainrots!",
+                 {W * 0.5f, 94.f}, 15, sf::Color(185, 225, 255), true);
 
-        drawButton(window, rc, {435.f, 168.f, 410.f, 52.f}, "PLAY SOLO (vs 3 AI Bots)", sf::Color(48, 155, 92), mouseUi, sf::Color(150, 255, 180), 21);
-        drawButton(window, rc, {435.f, 232.f, 410.f, 52.f}, "PLAY LOCAL 2P (+ 2 Bots)", sf::Color(60, 125, 215), mouseUi, sf::Color(155, 215, 255), 21);
-        drawButton(window, rc, {435.f, 296.f, 410.f, 52.f}, "LAN MULTIPLAYER (Host / Join)", sf::Color(145, 70, 195), mouseUi, sf::Color(235, 175, 255), 21);
-        drawButton(window, rc, {435.f, 360.f, 200.f, 48.f}, "SETTINGS (" + std::to_string(state.settings.matchDurationSeconds / 60) + "m)", sf::Color(85, 85, 150), mouseUi, sf::Color::White, 17);
-        drawButton(window, rc, {645.f, 360.f, 200.f, 48.f}, "HALL OF FAME", sf::Color(190, 145, 40), mouseUi, sf::Color(255, 230, 120), 17);
-        drawButton(window, rc, {435.f, 420.f, 410.f, 48.f}, "HOW TO PLAY & COUNTERS", sf::Color(175, 110, 45), mouseUi, sf::Color(255, 215, 130), 19);
-        drawButton(window, rc, {435.f, 480.f, 410.f, 46.f}, "QUIT", sf::Color(165, 50, 60), mouseUi, sf::Color(255, 150, 160), 19);
+        // Quick Match Setup Box (Players 2..10 + 4 Themed Maps!)
+        const MapDef& mDef = Config::getMapDef(state.settings.mapId);
+        sf::RectangleShape setupBox({640.f, 112.f});
+        setupBox.setPosition(320.f, 114.f);
+        setupBox.setFillColor(sf::Color(28, 34, 52, 230));
+        setupBox.setOutlineThickness(2.5f);
+        setupBox.setOutlineColor(mDef.marketOutline);
+        window.draw(setupBox);
+
+        // Row 1: Players / Bots count (2..10)
+        int nP = std::clamp(state.settings.totalPlayers, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
+        drawText(window, rc, "PLAYERS (2-10):", {338.f, 132.f}, 16, sf::Color(255, 225, 110));
+        drawButton(window, rc, {505.f, 124.f, 44.f, 34.f}, "-", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 22);
+        drawText(window, rc, std::to_string(nP), {580.f, 141.f}, 24, sf::Color(135, 255, 150), true);
+        drawButton(window, rc, {610.f, 124.f, 44.f, 34.f}, "+", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 22);
+        drawText(window, rc, "Solo: 1 + " + std::to_string(nP - 1) + " Bots  |  2P: 2 + " + std::to_string(nP - 2) + " Bots",
+                 {670.f, 133.f}, 13, sf::Color(200, 225, 245));
+
+        // Row 2: Map Selector (4 Maps)
+        drawText(window, rc, "MAP:", {338.f, 178.f}, 16, sf::Color(255, 225, 110));
+        drawButton(window, rc, {410.f, 169.f, 44.f, 34.f}, "<", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
+        drawText(window, rc, mDef.name, {675.f, 178.f}, 17, mDef.marketOutline, true);
+        drawText(window, rc, mDef.subtitle, {675.f, 200.f}, 11, sf::Color(190, 210, 235), true, false);
+        drawButton(window, rc, {898.f, 169.f, 44.f, 34.f}, ">", sf::Color(80, 95, 135), mouseUi, sf::Color::White, 20);
+
+        // Main Action Buttons
+        drawButton(window, rc, {415.f, 242.f, 450.f, 48.f},
+                   "PLAY SOLO (You + " + std::to_string(nP - 1) + " AI Bots)",
+                   sf::Color(48, 155, 92), mouseUi, sf::Color(150, 255, 180), 20);
+        drawButton(window, rc, {415.f, 300.f, 450.f, 48.f},
+                   "PLAY LOCAL 2P (2 Players + " + std::to_string(nP - 2) + " Bots)",
+                   sf::Color(60, 125, 215), mouseUi, sf::Color(155, 215, 255), 20);
+        drawButton(window, rc, {415.f, 358.f, 450.f, 48.f},
+                   "LAN MULTIPLAYER (Host / Join up to " + std::to_string(nP) + "P)",
+                   sf::Color(145, 70, 195), mouseUi, sf::Color(235, 175, 255), 19);
+        drawButton(window, rc, {415.f, 416.f, 220.f, 44.f},
+                   "SETTINGS (" + std::to_string(state.settings.matchDurationSeconds / 60) + "m)",
+                   sf::Color(85, 85, 150), mouseUi, sf::Color::White, 16);
+        drawButton(window, rc, {645.f, 416.f, 220.f, 44.f}, "HALL OF FAME",
+                   sf::Color(190, 145, 40), mouseUi, sf::Color(255, 230, 120), 16);
+        drawButton(window, rc, {415.f, 470.f, 220.f, 44.f}, "HOW TO PLAY",
+                   sf::Color(175, 110, 45), mouseUi, sf::Color(255, 215, 130), 16);
+        drawButton(window, rc, {645.f, 470.f, 220.f, 44.f}, "QUIT",
+                   sf::Color(165, 50, 60), mouseUi, sf::Color(255, 150, 160), 17);
     } else if (state.screen == GameScreen::Settings) {
         drawText(window, rc, "GAME SETTINGS (Auto-Saved)", {W * 0.5f, 95.f}, 42, sf::Color(255, 220, 80), true);
 
@@ -1389,10 +1468,14 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
                    sf::Color(48, 155, 92), mouseUi, sf::Color::White, 17);
         if (state.lanIsHosting) {
             drawButton(window, rc, {650.f, 272.f, 345.f, 52.f},
-                       "START LAN MATCH (" + std::to_string(state.lanConnectedPlayers) + "/4)",
+                       "START LAN MATCH (" + std::to_string(state.lanConnectedPlayers)
+                       + "/" + std::to_string(state.settings.totalPlayers) + ")",
                        sf::Color(215, 145, 35), mouseUi, sf::Color(255, 240, 140), 19);
         } else {
-            drawText(window, rc, "Empty slots are automatically filled by AI Bots!", {820.f, 298.f}, 14, sf::Color(180, 200, 225), true);
+            const MapDef& mDef = Config::getMapDef(state.settings.mapId);
+            drawText(window, rc, "Match: " + std::to_string(state.settings.totalPlayers) + "P on " + std::string(mDef.name),
+                     {820.f, 286.f}, 14, mDef.marketOutline, true);
+            drawText(window, rc, "Empty slots are automatically filled by AI Bots!", {820.f, 308.f}, 13, sf::Color(180, 200, 225), true);
         }
 
         // Join section + IP input box
@@ -1459,33 +1542,41 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
                      {W * 0.5f, 128.f}, 34, state.scoreboard[0].color, true);
         }
 
-        sf::RectangleShape tbl({1120.f, 340.f});
-        tbl.setPosition(80.f, 180.f);
+        sf::RectangleShape tbl({1120.f, 375.f});
+        tbl.setPosition(80.f, 170.f);
         tbl.setFillColor(sf::Color(28, 34, 48, 235));
         tbl.setOutlineThickness(3.f);
         tbl.setOutlineColor(sf::Color(255, 210, 65));
         window.draw(tbl);
 
         drawText(window, rc, "RANK   PLAYER            CREATURE VALUE    EARNED         STEALS    RAREST CREATURE            SCORE",
-                 {105.f, 200.f}, 16, sf::Color(255, 225, 110));
+                 {105.f, 184.f}, 15, sf::Color(255, 225, 110));
 
-        for (size_t i = 0; i < state.scoreboard.size(); ++i) {
+        // Dynamically scale row height so 2..10 players all fit cleanly!
+        size_t nRows = state.scoreboard.size();
+        float availH = 322.f;
+        float stepY = (nRows > 0) ? std::min(64.f, availH / static_cast<float>(nRows)) : 64.f;
+        float rowH = std::max(26.f, stepY - 6.f);
+        unsigned int fontSz = (nRows <= 5) ? 18 : ((nRows <= 7) ? 15 : 13);
+
+        for (size_t i = 0; i < nRows; ++i) {
             const auto& sc = state.scoreboard[i];
-            float y = 245.f + static_cast<float>(i) * 66.f;
-            sf::RectangleShape row({1070.f, 54.f});
+            float y = 216.f + static_cast<float>(i) * stepY;
+            sf::RectangleShape row({1070.f, rowH});
             row.setPosition(105.f, y);
             row.setFillColor(i == 0 ? sf::Color(70, 62, 32) : sf::Color(38, 46, 64));
-            row.setOutlineThickness(2.f);
+            row.setOutlineThickness(i == 0 ? 2.5f : 1.5f);
             row.setOutlineColor(i == 0 ? sf::Color(255, 215, 60) : sc.color);
             window.draw(row);
 
-            drawText(window, rc, "#" + std::to_string(i + 1), {125.f, y + 14.f}, 20, i == 0 ? sf::Color(255, 225, 65) : sf::Color::White);
-            drawText(window, rc, sc.name, {185.f, y + 15.f}, 19, sc.color);
-            drawText(window, rc, formatMoney(sc.creatureValue), {365.f, y + 16.f}, 18, sf::Color::White);
-            drawText(window, rc, formatMoney(sc.moneyEarned), {530.f, y + 16.f}, 18, sf::Color(135, 255, 150));
-            drawText(window, rc, std::to_string(sc.steals), {675.f, y + 16.f}, 18, sf::Color(255, 180, 90));
-            drawText(window, rc, sc.rarestName, {765.f, y + 16.f}, 17, Config::getRarityColor(sc.rarestRarity));
-            drawText(window, rc, std::to_string(sc.totalScore) + " pts", {1045.f, y + 15.f}, 20, sf::Color(255, 230, 85));
+            float textY = y + rowH * 0.5f - static_cast<float>(fontSz) * 0.62f;
+            drawText(window, rc, "#" + std::to_string(i + 1), {125.f, textY}, fontSz, i == 0 ? sf::Color(255, 225, 65) : sf::Color::White);
+            drawText(window, rc, sc.name, {185.f, textY}, fontSz, sc.color);
+            drawText(window, rc, formatMoney(sc.creatureValue), {365.f, textY}, fontSz, sf::Color::White);
+            drawText(window, rc, formatMoney(sc.moneyEarned), {530.f, textY}, fontSz, sf::Color(135, 255, 150));
+            drawText(window, rc, std::to_string(sc.steals), {675.f, textY}, fontSz, sf::Color(255, 180, 90));
+            drawText(window, rc, sc.rarestName, {765.f, textY}, fontSz, Config::getRarityColor(sc.rarestRarity));
+            drawText(window, rc, std::to_string(sc.totalScore) + " pts", {1045.f, textY}, fontSz, sf::Color(255, 230, 85));
         }
 
         drawButton(window, rc, {270.f, 575.f, 230.f, 54.f}, "PLAY AGAIN", sf::Color(48, 155, 92), mouseUi, sf::Color::White, 21);
@@ -1522,31 +1613,52 @@ void renderFrame(sf::RenderWindow& window, RenderContext& rc, const GameState& s
 
 void handleMenuClick(GameState& state, NetworkState& net, sf::Vector2f m) {
     if (state.screen == GameScreen::MainMenu) {
-        if (sf::FloatRect(435.f, 168.f, 410.f, 52.f).contains(m)) {
+        // Quick Setup controls: Players (2..10) & Map (4 Maps)
+        if (sf::FloatRect(505.f, 124.f, 44.f, 34.f).contains(m)) {
+            state.settings.totalPlayers = std::max(Config::MIN_PLAYERS, state.settings.totalPlayers - 1);
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(610.f, 124.f, 44.f, 34.f).contains(m)) {
+            state.settings.totalPlayers = std::min(Config::MAX_PLAYERS, state.settings.totalPlayers + 1);
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(410.f, 169.f, 44.f, 34.f).contains(m)) {
+            int cnt = static_cast<int>(MapId::Count);
+            int cur = static_cast<int>(state.settings.mapId);
+            state.settings.mapId = static_cast<MapId>((cur + cnt - 1) % cnt);
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(898.f, 169.f, 44.f, 34.f).contains(m)) {
+            int cnt = static_cast<int>(MapId::Count);
+            int cur = static_cast<int>(state.settings.mapId);
+            state.settings.mapId = static_cast<MapId>((cur + 1) % cnt);
+            queueSound(state, SoundId::UiClick);
+            saveSettings(state.settings);
+        } else if (sf::FloatRect(415.f, 242.f, 450.f, 48.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.settings.mode = GameMode::SoloVsBots;
             startNewMatch(state);
-        } else if (sf::FloatRect(435.f, 232.f, 410.f, 52.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 300.f, 450.f, 48.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.settings.mode = GameMode::Local2P;
             startNewMatch(state);
-        } else if (sf::FloatRect(435.f, 296.f, 410.f, 52.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 358.f, 450.f, 48.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             resetNetwork(net, state);
             state.screen = GameScreen::LanLobby;
-        } else if (sf::FloatRect(435.f, 360.f, 200.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 416.f, 220.f, 44.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             state.screen = GameScreen::Settings;
-        } else if (sf::FloatRect(645.f, 360.f, 200.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(645.f, 416.f, 220.f, 44.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             loadHighScores(state.highScores);
             state.screen = GameScreen::HighScores;
-        } else if (sf::FloatRect(435.f, 420.f, 410.f, 48.f).contains(m)) {
+        } else if (sf::FloatRect(415.f, 470.f, 220.f, 44.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             state.screen = GameScreen::Help;
-        } else if (sf::FloatRect(435.f, 480.f, 410.f, 46.f).contains(m)) {
+        } else if (sf::FloatRect(645.f, 470.f, 220.f, 44.f).contains(m)) {
             state.quitRequested = true;
         }
     } else if (state.screen == GameScreen::Settings) {

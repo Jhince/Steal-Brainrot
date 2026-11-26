@@ -57,7 +57,7 @@ namespace {
                 << b.doorCooldown << b.alarmTimer << b.alarmMessage;
         }
 
-        sf::Uint16 cCount = static_cast<sf::Uint16>(std::min<size_t>(state.creatures.size(), 64));
+        sf::Uint16 cCount = static_cast<sf::Uint16>(std::min<size_t>(state.creatures.size(), 120));
         pkt << cCount;
         for (sf::Uint16 i = 0; i < cCount; ++i) {
             const auto& c = state.creatures[i];
@@ -103,7 +103,7 @@ namespace {
         state.upcomingEvent = (upEv <= 5) ? static_cast<RandomEventType>(upEv) : RandomEventType::None;
 
         sf::Uint8 pCount = 0;
-        if (!(pkt >> pCount) || pCount > 4) return;
+        if (!(pkt >> pCount) || pCount > Config::MAX_PLAYERS) return;
         for (sf::Uint8 i = 0; i < pCount; ++i) {
             if (i >= state.players.size()) break;
             Player& p = state.players[i];
@@ -141,7 +141,7 @@ namespace {
         }
 
         sf::Uint8 bCount = 0;
-        if (!(pkt >> bCount) || bCount > 4) return;
+        if (!(pkt >> bCount) || bCount > Config::MAX_PLAYERS) return;
         for (sf::Uint8 i = 0; i < bCount; ++i) {
             if (i >= state.bases.size()) break;
             Base& b = state.bases[i];
@@ -156,7 +156,7 @@ namespace {
         }
 
         sf::Uint16 cCount = 0;
-        if (!(pkt >> cCount) || cCount > 64) return;
+        if (!(pkt >> cCount) || cCount > 120) return;
         state.creatures.clear();
         state.creatures.reserve(cCount);
         for (sf::Uint16 i = 0; i < cCount; ++i) {
@@ -271,7 +271,7 @@ bool startLanHost(NetworkState& net, GameState& state) {
     state.lanLocalIp = state.lanLocalhostOnly ? "127.0.0.1" : sf::IpAddress::getLocalAddress().toString();
     state.lanStatusText = (state.lanLocalhostOnly ? "HOSTING [LOCALHOST ONLY] 127.0.0.1:54000"
                                                   : ("HOSTING [LAN WI-FI] " + state.lanLocalIp + ":54000"))
-                        + " | Players: 1/4";
+                        + " | Players: 1/" + std::to_string(state.settings.totalPlayers);
     queueSound(state, SoundId::Buy);
     return true;
 }
@@ -335,7 +335,9 @@ void hostLaunchLanMatch(NetworkState& net, GameState& state) {
 
     sf::Packet startPkt;
     startPkt << static_cast<sf::Uint8>(NetTcpMsg::StartMatch)
-             << static_cast<sf::Int32>(state.settings.matchDurationSeconds);
+             << static_cast<sf::Int32>(state.settings.matchDurationSeconds)
+             << static_cast<sf::Uint8>(state.settings.totalPlayers)
+             << static_cast<sf::Uint8>(state.settings.mapId);
     for (auto& cl : net.clients) {
         if (cl.tcp) cl.tcp->send(startPkt);
     }
@@ -362,8 +364,9 @@ void hostBroadcastGameOver(NetworkState& net) {
 void updateNetworkHost(NetworkState& net, GameState& state, float dt) {
     if (!net.isHost) return;
 
-    // 1. Accept new clients while in Lobby (up to 3 remote clients = 4 total)
-    if (state.screen == GameScreen::LanLobby && net.clients.size() < 3) {
+    // 1. Accept new clients while in Lobby (up to totalPlayers - 1 remote clients, max 9)
+    size_t maxRemote = static_cast<size_t>(std::clamp(state.settings.totalPlayers - 1, 1, Config::MAX_PLAYERS - 1));
+    if (state.screen == GameScreen::LanLobby && net.clients.size() < maxRemote) {
         auto sock = std::make_unique<sf::TcpSocket>();
         if (net.listener.accept(*sock) == sf::Socket::Done) {
             sock->setBlocking(false);
@@ -381,18 +384,23 @@ void updateNetworkHost(NetworkState& net, GameState& state, float dt) {
                       << static_cast<sf::Uint8>(assignedId)
                       << token
                       << static_cast<sf::Int32>(state.settings.matchDurationSeconds)
-                      << static_cast<sf::Uint8>(net.clients.size() + 2);
+                      << static_cast<sf::Uint8>(net.clients.size() + 2)
+                      << static_cast<sf::Uint8>(state.settings.totalPlayers)
+                      << static_cast<sf::Uint8>(state.settings.mapId);
             rc.tcp->send(assignPkt);
 
             net.clients.push_back(std::move(rc));
             state.lanConnectedPlayers = static_cast<int>(net.clients.size()) + 1;
             state.lanStatusText = (state.lanLocalhostOnly ? "HOSTING [LOCALHOST ONLY] 127.0.0.1:54000"
                                                           : ("HOSTING [LAN WI-FI] " + state.lanLocalIp + ":54000"))
-                                + " | Players: " + std::to_string(state.lanConnectedPlayers) + "/4";
+                                + " | Players: " + std::to_string(state.lanConnectedPlayers)
+                                + "/" + std::to_string(state.settings.totalPlayers);
 
             sf::Packet lobPkt;
             lobPkt << static_cast<sf::Uint8>(NetTcpMsg::LobbyUpdate)
-                   << static_cast<sf::Uint8>(state.lanConnectedPlayers);
+                   << static_cast<sf::Uint8>(state.lanConnectedPlayers)
+                   << static_cast<sf::Uint8>(state.settings.totalPlayers)
+                   << static_cast<sf::Uint8>(state.settings.mapId);
             for (auto& c : net.clients) c.tcp->send(lobPkt);
             queueSound(state, SoundId::Coin);
         }
@@ -491,7 +499,7 @@ void updateNetworkHost(NetworkState& net, GameState& state, float dt) {
         float mx = 0.f, my = 0.f;
         bool stealH = false;
         if (udpIn >> pid >> token >> mx >> my >> stealH) {
-            if (pid >= 1 && pid < 4 && std::isfinite(mx) && std::isfinite(my)) {
+            if (pid >= 1 && pid < Config::MAX_PLAYERS && std::isfinite(mx) && std::isfinite(my)) {
                 for (auto& cl : net.clients) {
                     // Reject spoofed packets from unknown IPs or invalid session tokens!
                     if (cl.playerId == pid && cl.ip == senderIp && cl.sessionToken == token) {
@@ -543,28 +551,44 @@ void updateNetworkClient(NetworkState& net, GameState& state, float dt,
         sf::Uint8 msgType = 0;
         if (!(pkt >> msgType)) break;
         if (msgType == static_cast<sf::Uint8>(NetTcpMsg::AssignId)) {
-            sf::Uint8 pid = 1, count = 2;
+            sf::Uint8 pid = 1, count = 2, totalP = 4, mapRaw = 0;
             sf::Uint32 token = 0;
             sf::Int32 dur = 180;
-            if (pkt >> pid >> token >> dur >> count && pid >= 1 && pid < 4) {
+            if (pkt >> pid >> token >> dur >> count >> totalP >> mapRaw &&
+                pid >= 1 && pid < Config::MAX_PLAYERS) {
                 state.localPlayerId = pid;
                 net.clientSessionToken = token;
                 state.settings.matchDurationSeconds = dur;
+                state.settings.totalPlayers = std::clamp<int>(totalP, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
+                if (mapRaw < static_cast<sf::Uint8>(MapId::Count)) {
+                    state.settings.mapId = static_cast<MapId>(mapRaw);
+                }
                 state.lanConnectedPlayers = count;
                 state.lanStatusText = "Joined as LAN Player " + std::to_string(pid + 1)
-                                    + " (" + std::to_string(count) + "/4 connected). Waiting for Host...";
+                                    + " (" + std::to_string(count) + "/" + std::to_string(state.settings.totalPlayers)
+                                    + " connected). Waiting for Host...";
             }
         } else if (msgType == static_cast<sf::Uint8>(NetTcpMsg::LobbyUpdate)) {
-            sf::Uint8 count = 2;
-            if (pkt >> count) {
+            sf::Uint8 count = 2, totalP = 4, mapRaw = 0;
+            if (pkt >> count >> totalP >> mapRaw) {
                 state.lanConnectedPlayers = count;
+                state.settings.totalPlayers = std::clamp<int>(totalP, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
+                if (mapRaw < static_cast<sf::Uint8>(MapId::Count)) {
+                    state.settings.mapId = static_cast<MapId>(mapRaw);
+                }
                 state.lanStatusText = "Joined as LAN Player " + std::to_string(state.localPlayerId + 1)
-                                    + " (" + std::to_string(count) + "/4 connected). Waiting for Host...";
+                                    + " (" + std::to_string(count) + "/" + std::to_string(state.settings.totalPlayers)
+                                    + " connected). Waiting for Host...";
             }
         } else if (msgType == static_cast<sf::Uint8>(NetTcpMsg::StartMatch)) {
             sf::Int32 dur = 180;
-            if (pkt >> dur) {
+            sf::Uint8 totalP = 4, mapRaw = 0;
+            if (pkt >> dur >> totalP >> mapRaw) {
                 state.settings.matchDurationSeconds = dur;
+                state.settings.totalPlayers = std::clamp<int>(totalP, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
+                if (mapRaw < static_cast<sf::Uint8>(MapId::Count)) {
+                    state.settings.mapId = static_cast<MapId>(mapRaw);
+                }
                 state.settings.mode = GameMode::LanClient;
                 int myId = state.localPlayerId;
                 startNewMatch(state);

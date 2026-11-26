@@ -30,6 +30,14 @@ void loadSettings(GameSettings& settings) {
         } else if (key == "lanIp") {
             std::string ip;
             if (in >> ip && !ip.empty()) settings.lanIp = ip;
+        } else if (key == "totalPlayers") {
+            int n = 4;
+            if (in >> n) settings.totalPlayers = std::clamp(n, 2, 10);
+        } else if (key == "mapId") {
+            int m = 0;
+            if (in >> m && m >= 0 && m < static_cast<int>(MapId::Count)) {
+                settings.mapId = static_cast<MapId>(m);
+            }
         }
     }
 }
@@ -41,6 +49,8 @@ void saveSettings(const GameSettings& settings) {
     out << "volume " << static_cast<int>(settings.volume) << "\n";
     out << "fullMapCamera " << (settings.fullMapCamera ? 1 : 0) << "\n";
     out << "lanIp " << (settings.lanIp.empty() ? "127.0.0.1" : settings.lanIp) << "\n";
+    out << "totalPlayers " << std::clamp(settings.totalPlayers, 2, 10) << "\n";
+    out << "mapId " << static_cast<int>(settings.mapId) << "\n";
 }
 
 void loadHighScores(std::vector<HighScoreEntry>& highScores) {

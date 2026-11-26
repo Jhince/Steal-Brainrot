@@ -9,15 +9,19 @@
 // ============================================================================
 
 namespace Config {
-    // Window & World Dimensions
+    // Window & Default World Dimensions
     constexpr unsigned int WINDOW_WIDTH = 1280;
     constexpr unsigned int WINDOW_HEIGHT = 720;
     constexpr float WORLD_WIDTH = 1600.f;
     constexpr float WORLD_HEIGHT = 1200.f;
 
-    // Base Layout
-    constexpr float BASE_WIDTH = 420.f;
-    constexpr float BASE_HEIGHT = 330.f;
+    // Player Count Limits
+    constexpr int MIN_PLAYERS = 2;
+    constexpr int MAX_PLAYERS = 10;
+
+    // Base Layout (compact enough to fit 5 bases per row cleanly for 10 players!)
+    constexpr float BASE_WIDTH = 380.f;
+    constexpr float BASE_HEIGHT = 300.f;
     constexpr float BASE_MARGIN = 40.f;
     constexpr int INITIAL_SLOTS = 6;
     constexpr int MAX_SLOTS = 10;
@@ -228,5 +232,47 @@ namespace Config {
             case RandomEventType::GoldenHour:         return "All creature income DOUBLED (2x)!";
             default:                                  return "";
         }
+    }
+
+    // 4 Visually & Tactically Distinct Maps
+    inline const std::array<MapDef, static_cast<size_t>(MapId::Count)> MAPS = {{
+        {
+            MapId::ClassicArena,
+            "CLASSIC BRAINROT PARK",
+            "Balanced green arena with symmetrical cover pillars",
+            sf::Color(34, 48, 42),   sf::Color(46, 64, 56),
+            sf::Color(68, 76, 88),   sf::Color(108, 120, 138),
+            sf::Color(42, 66, 86, 210), sf::Color(255, 210, 75)
+        },
+        {
+            MapId::FrostFortress,
+            "FRIDGERINO ICE LAB",
+            "Frozen bunker walls & long tactical sightlines",
+            sf::Color(28, 42, 58),   sf::Color(42, 66, 92),
+            sf::Color(115, 165, 200), sf::Color(195, 238, 255),
+            sf::Color(35, 78, 108, 215), sf::Color(130, 235, 255)
+        },
+        {
+            MapId::VolcanoVault,
+            "OHIO LAVA CITADEL",
+            "Obsidian fortress walls & intense close-quarters corridors",
+            sf::Color(42, 26, 28),   sf::Color(68, 36, 34),
+            sf::Color(76, 48, 48),   sf::Color(255, 120, 55),
+            sf::Color(86, 44, 34, 215), sf::Color(255, 165, 55)
+        },
+        {
+            MapId::NeonGrid67,
+            "CYBER 67 METROPOLIS",
+            "Synthwave neon maze with fast dash & juke lanes",
+            sf::Color(22, 20, 44),   sf::Color(54, 34, 96),
+            sf::Color(52, 34, 92),   sf::Color(255, 75, 225),
+            sf::Color(45, 26, 82, 220), sf::Color(80, 245, 255)
+        }
+    }};
+
+    inline const MapDef& getMapDef(MapId id) {
+        size_t idx = static_cast<size_t>(id);
+        if (idx >= MAPS.size()) idx = 0;
+        return MAPS[idx];
     }
 }

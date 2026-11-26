@@ -303,8 +303,8 @@ void updateProjectiles(GameState& state, float dt) {
         pr.pos += pr.vel * dt;
 
         // World boundary check
-        if (pr.pos.x < 0.f || pr.pos.x > Config::WORLD_WIDTH ||
-            pr.pos.y < 0.f || pr.pos.y > Config::WORLD_HEIGHT) {
+        if (pr.pos.x < 0.f || pr.pos.x > state.worldWidth ||
+            pr.pos.y < 0.f || pr.pos.y > state.worldHeight) {
             pr.alive = false;
             continue;
         }

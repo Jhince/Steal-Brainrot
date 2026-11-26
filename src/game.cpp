@@ -172,6 +172,8 @@ bool isPlayerInSafeZone(const GameState& state, sf::Vector2f pos) {
 void initGame(GameState& state) {
     state.screen = GameScreen::MainMenu;
     state.settings.mode = GameMode::SoloVsBots;
+    state.settings.totalPlayers = 4;
+    state.settings.mapId = MapId::ClassicArena;
     state.settings.matchDurationSeconds = 180;
     state.settings.volume = 65.f;
     state.settings.fullMapCamera = false;
@@ -222,6 +224,89 @@ static void addBaseWalls(GameState& state, const Base& base, bool doorOnBottom, 
     (void)doorOnRightSide;
 }
 
+static void generateMapObstacles(GameState& state) {
+    const float W = state.worldWidth;
+    const float H = state.worldHeight;
+    const float cx = W * 0.5f;
+    const float cy = H * 0.5f;
+
+    sf::FloatRect marketClear(state.marketZone.left - 40.f, state.marketZone.top - 40.f,
+                              state.marketZone.width + 80.f, state.marketZone.height + 80.f);
+
+    auto addSafeObstacle = [&](sf::FloatRect r) {
+        if (r.intersects(marketClear)) return;
+        for (const auto& b : state.bases) {
+            sf::FloatRect pad(b.bounds.left - 35.f, b.bounds.top - 55.f,
+                              b.bounds.width + 70.f, b.bounds.height + 110.f);
+            if (r.intersects(pad)) return;
+        }
+        state.obstacles.push_back(r);
+    };
+
+    switch (state.settings.mapId) {
+        case MapId::ClassicArena: {
+            addSafeObstacle({cx - 285.f, cy - 175.f, 58.f, 58.f});
+            addSafeObstacle({cx + 227.f, cy - 175.f, 58.f, 58.f});
+            addSafeObstacle({cx - 285.f, cy + 117.f, 58.f, 58.f});
+            addSafeObstacle({cx + 227.f, cy + 117.f, 58.f, 58.f});
+            if (W >= 1760.f) {
+                addSafeObstacle({210.f, cy - 32.f, 64.f, 64.f});
+                addSafeObstacle({W - 274.f, cy - 32.f, 64.f, 64.f});
+            }
+            if (W >= 2100.f) {
+                addSafeObstacle({cx - 560.f, cy - 32.f, 64.f, 64.f});
+                addSafeObstacle({cx + 496.f, cy - 32.f, 64.f, 64.f});
+            }
+            break;
+        }
+        case MapId::FrostFortress: {
+            // Long icy bunker walls flanking the Market + side shields
+            addSafeObstacle({cx - 455.f, cy - 125.f, 175.f, 28.f});
+            addSafeObstacle({cx - 455.f, cy + 97.f,  175.f, 28.f});
+            addSafeObstacle({cx + 280.f, cy - 125.f, 175.f, 28.f});
+            addSafeObstacle({cx + 280.f, cy + 97.f,  175.f, 28.f});
+            addSafeObstacle({cx - 245.f, cy - 38.f,  28.f,  76.f});
+            addSafeObstacle({cx + 217.f, cy - 38.f,  28.f,  76.f});
+            if (W >= 1850.f) {
+                addSafeObstacle({170.f, cy - 14.f, 140.f, 28.f});
+                addSafeObstacle({W - 310.f, cy - 14.f, 140.f, 28.f});
+            }
+            break;
+        }
+        case MapId::VolcanoVault: {
+            // Citadel bastions framing the central market with tight escape lanes
+            addSafeObstacle({cx - 110.f, cy - 190.f, 220.f, 26.f});
+            addSafeObstacle({cx - 110.f, cy + 164.f, 220.f, 26.f});
+            addSafeObstacle({cx - 340.f, cy - 145.f, 74.f, 74.f});
+            addSafeObstacle({cx + 266.f, cy - 145.f, 74.f, 74.f});
+            addSafeObstacle({cx - 340.f, cy + 71.f,  74.f, 74.f});
+            addSafeObstacle({cx + 266.f, cy + 71.f,  74.f, 74.f});
+            if (W >= 1760.f) {
+                addSafeObstacle({cx - 600.f, cy - 36.f, 72.f, 72.f});
+                addSafeObstacle({cx + 528.f, cy - 36.f, 72.f, 72.f});
+            }
+            break;
+        }
+        case MapId::NeonGrid67: {
+            // Staggered synthwave cyber blocks across the mid-field lanes
+            int cols = std::max(4, static_cast<int>(W / 280.f));
+            float step = (W - 320.f) / static_cast<float>(cols);
+            for (int c = 0; c <= cols; ++c) {
+                float x = 160.f + static_cast<float>(c) * step;
+                if (c % 2 == 0) {
+                    addSafeObstacle({x - 50.f, cy - 155.f, 100.f, 24.f});
+                    addSafeObstacle({x - 50.f, cy + 131.f, 100.f, 24.f});
+                } else {
+                    addSafeObstacle({x - 14.f, cy - 60.f, 28.f, 120.f});
+                }
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
 void startNewMatch(GameState& state) {
     state.screen = GameScreen::Playing;
     state.activeModal = ActiveModal::None;
@@ -252,69 +337,105 @@ void startNewMatch(GameState& state) {
     state.screenShakeTimer = 0.f;
     state.screenShakeIntensity = 0.f;
 
-    // Central Market Safe Zone
-    state.marketZone = sf::FloatRect(660.f, 490.f, 280.f, 220.f);
+    int numPlayers = std::clamp(state.settings.totalPlayers, Config::MIN_PLAYERS, Config::MAX_PLAYERS);
+    int topCount = (numPlayers + 1) / 2;
+    int botCount = numPlayers / 2;
 
-    // 4 Corner Bases
-    const sf::Color teamColors[4] = {
-        sf::Color(70, 150, 255),   // Blue (P1)
-        sf::Color(245, 85, 85),    // Red (P2 / Bot)
-        sf::Color(75, 215, 115),   // Green (Bot)
-        sf::Color(250, 200, 65)    // Yellow (Bot)
+    // Scale arena size cleanly so 2..10 bases fit with generous spacing & combat lanes
+    if (topCount <= 2) {
+        state.worldWidth = 1600.f;
+        state.worldHeight = 1200.f;
+    } else if (topCount == 3) {
+        state.worldWidth = 1760.f;
+        state.worldHeight = 1240.f;
+    } else if (topCount == 4) {
+        state.worldWidth = 1980.f;
+        state.worldHeight = 1280.f;
+    } else {
+        state.worldWidth = 2320.f;
+        state.worldHeight = 1320.f;
+    }
+
+    // Central Market Safe Zone (always centered!)
+    state.marketZone = sf::FloatRect(state.worldWidth * 0.5f - 140.f,
+                                     state.worldHeight * 0.5f - 110.f,
+                                     280.f, 220.f);
+
+    // 10 Distinct Team Colors & Fun Bot Names
+    const sf::Color teamColors[10] = {
+        sf::Color(70, 150, 255),   // 0 Blue (P1)
+        sf::Color(245, 85, 85),    // 1 Red (P2 / Bot)
+        sf::Color(75, 215, 115),   // 2 Green
+        sf::Color(250, 200, 65),   // 3 Yellow
+        sf::Color(190, 95, 255),   // 4 Purple
+        sf::Color(65, 225, 235),   // 5 Cyan
+        sf::Color(255, 135, 55),   // 6 Orange
+        sf::Color(255, 105, 180),  // 7 Pink
+        sf::Color(165, 240, 75),   // 8 Lime
+        sf::Color(255, 130, 130)   // 9 Coral
     };
-    const char* botNames[4] = { "You (P1)", "RizzBot", "SigmaBot", "OhioBot" };
-
-    const sf::Vector2f baseOrigins[4] = {
-        {Config::BASE_MARGIN, Config::BASE_MARGIN},
-        {Config::WORLD_WIDTH - Config::BASE_MARGIN - Config::BASE_WIDTH, Config::BASE_MARGIN},
-        {Config::BASE_MARGIN, Config::WORLD_HEIGHT - Config::BASE_MARGIN - Config::BASE_HEIGHT},
-        {Config::WORLD_WIDTH - Config::BASE_MARGIN - Config::BASE_WIDTH, Config::WORLD_HEIGHT - Config::BASE_MARGIN - Config::BASE_HEIGHT}
+    const char* botNames[10] = {
+        "You (P1)", "RizzBot", "SigmaBot", "OhioBot", "SkibidiBot",
+        "MewingBot", "AuraBot", "GyattBot", "FanumBot", "GrimaceBot"
     };
 
-    for (int i = 0; i < 4; ++i) {
+    auto computeRowX = [&](int idxInRow, int countInRow) -> float {
+        if (countInRow <= 1) {
+            return state.worldWidth * 0.5f - Config::BASE_WIDTH * 0.5f;
+        }
+        float usable = state.worldWidth - 2.f * Config::BASE_MARGIN - static_cast<float>(countInRow) * Config::BASE_WIDTH;
+        float gap = usable / static_cast<float>(countInRow - 1);
+        return Config::BASE_MARGIN + static_cast<float>(idxInRow) * (Config::BASE_WIDTH + gap);
+    };
+
+    for (int i = 0; i < numPlayers; ++i) {
+        bool isTop = (i < topCount);
+        int idxInRow = isTop ? i : (i - topCount);
+        int countInRow = isTop ? topCount : botCount;
+
+        float bx = computeRowX(idxInRow, countInRow);
+        float by = isTop ? Config::BASE_MARGIN : (state.worldHeight - Config::BASE_MARGIN - Config::BASE_HEIGHT);
+
         Base b;
         b.ownerId = i;
-        b.color = teamColors[i];
-        b.bounds = sf::FloatRect(baseOrigins[i].x, baseOrigins[i].y, Config::BASE_WIDTH, Config::BASE_HEIGHT);
+        b.doorOnBottom = isTop;
+        b.color = teamColors[i % 10];
+        b.bounds = sf::FloatRect(bx, by, Config::BASE_WIDTH, Config::BASE_HEIGHT);
         b.maxSlots = Config::INITIAL_SLOTS;
         b.securityLevel = 1;
 
-        bool isTop = (i == 0 || i == 1);
-        bool isLeft = (i == 0 || i == 2);
-
-        float doorW = 130.f;
-        float doorX = isLeft ? (b.bounds.left + 245.f) : (b.bounds.left + 45.f);
+        float doorW = 122.f;
+        float doorX = b.bounds.left + b.bounds.width - doorW - 26.f;
         float doorY = isTop ? (b.bounds.top + b.bounds.height - 16.f) : b.bounds.top;
         b.doorRect = sf::FloatRect(doorX, doorY, doorW, 16.f);
 
         if (isTop) {
-            b.vaultPos = {b.bounds.left + 75.f, b.bounds.top + b.bounds.height - 58.f};
-            b.upgradePos = {b.bounds.left + 165.f, b.bounds.top + b.bounds.height - 58.f};
-            b.spawnPos = {doorX + doorW * 0.5f, b.bounds.top + b.bounds.height - 65.f};
+            b.vaultPos = {b.bounds.left + 68.f, b.bounds.top + b.bounds.height - 54.f};
+            b.upgradePos = {b.bounds.left + 154.f, b.bounds.top + b.bounds.height - 54.f};
+            b.spawnPos = {doorX + doorW * 0.5f, b.bounds.top + b.bounds.height - 62.f};
         } else {
-            b.vaultPos = {b.bounds.left + 75.f, b.bounds.top + 58.f};
-            b.upgradePos = {b.bounds.left + 165.f, b.bounds.top + 58.f};
-            b.spawnPos = {doorX + doorW * 0.5f, b.bounds.top + 65.f};
+            b.vaultPos = {b.bounds.left + 68.f, b.bounds.top + 54.f};
+            b.upgradePos = {b.bounds.left + 154.f, b.bounds.top + 54.f};
+            b.spawnPos = {doorX + doorW * 0.5f, b.bounds.top + 62.f};
         }
 
-        // 10 slot positions (2 rows of 5)
-        float row0Y = isTop ? (b.bounds.top + 72.f) : (b.bounds.top + 162.f);
-        float row1Y = isTop ? (b.bounds.top + 162.f) : (b.bounds.top + 252.f);
+        // 10 slot positions (2 rows of 5 inside 380x300 base)
+        float row0Y = isTop ? (b.bounds.top + 68.f) : (b.bounds.top + 148.f);
+        float row1Y = isTop ? (b.bounds.top + 150.f) : (b.bounds.top + 232.f);
         for (int s = 0; s < Config::MAX_SLOTS; ++s) {
             int col = s % 5;
             int row = s / 5;
-            float sx = b.bounds.left + 66.f + static_cast<float>(col) * 72.f;
+            float sx = b.bounds.left + 58.f + static_cast<float>(col) * 66.f;
             float sy = (row == 0) ? row0Y : row1Y;
             b.slotPositions.push_back({sx, sy});
         }
 
-        addBaseWalls(state, b, isTop, isLeft);
+        addBaseWalls(state, b, isTop, false);
         state.bases.push_back(b);
 
-        // Player
         Player p;
         p.id = i;
-        p.color = teamColors[i];
+        p.color = teamColors[i % 10];
         p.pos = b.spawnPos;
         p.money = Config::STARTING_MONEY;
         p.totalEarned = Config::STARTING_MONEY;
@@ -323,20 +444,17 @@ void startNewMatch(GameState& state) {
             p.isBot = false;
             p.name = "Player 2";
         } else {
-            p.name = botNames[i];
+            p.name = botNames[i % 10];
         }
         p.botDecisionTimer = randFloat(0.4f, 1.4f);
         state.players.push_back(p);
     }
 
-    // 4 Symmetric Mid-field Cover Pillars
-    state.obstacles.push_back({530.f, 410.f, 56.f, 56.f});
-    state.obstacles.push_back({1014.f, 410.f, 56.f, 56.f});
-    state.obstacles.push_back({530.f, 734.f, 56.f, 56.f});
-    state.obstacles.push_back({1014.f, 734.f, 56.f, 56.f});
+    // Generate themed map obstacles
+    generateMapObstacles(state);
 
     // Give each player 2 starter creatures so income & stealing begin immediately!
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < numPlayers; ++i) {
         spawnCreatureInBase(state, i, CreatureSpecies::BananiniCriminalini, Mutation::None);
         CreatureSpecies second = (i % 2 == 0) ? CreatureSpecies::Fridgerino : CreatureSpecies::PigeonioMafia;
         spawnCreatureInBase(state, i, second, Mutation::None);
@@ -344,7 +462,8 @@ void startNewMatch(GameState& state) {
     }
 
     refreshMarket(state, false);
-    pushToast(state, "STEAL MY BRAINROT! Collect Vault cash, buy in Market, raid enemy bases (Hold E)!", sf::Color(255, 230, 90));
+    const MapDef& mDef = Config::getMapDef(state.settings.mapId);
+    pushToast(state, std::string("MAP: ") + mDef.name + " (" + std::to_string(numPlayers) + " Players) - Let the Heists begin!", sf::Color(255, 230, 90));
 }
 
 void updateGame(GameState& state, float dt,

@@ -48,14 +48,14 @@ struct NetworkState {
     sf::UdpSocket udpSocket;
     unsigned short localUdpPort = 0;
 
-    // Remote inputs collected on Host (indexed by playerId 0..3)
-    std::array<sf::Vector2f, 4> remoteMove{};
-    std::array<bool, 4> remoteSteal{};
-    std::array<bool, 4> remoteDash{};
-    std::array<bool, 4> remoteFlex{};
-    std::array<bool, 4> remoteDoor{};
-    std::array<bool, 4> remoteBonk{};
-    std::array<bool, 4> remoteSell{};
+    // Remote inputs collected on Host (indexed by playerId 0..9)
+    std::array<sf::Vector2f, 10> remoteMove{};
+    std::array<bool, 10> remoteSteal{};
+    std::array<bool, 10> remoteDash{};
+    std::array<bool, 10> remoteFlex{};
+    std::array<bool, 10> remoteDoor{};
+    std::array<bool, 10> remoteBonk{};
+    std::array<bool, 10> remoteSell{};
 
     float snapshotTimer = 0.f;
     float inputSendTimer = 0.f;
