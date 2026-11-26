@@ -115,6 +115,7 @@ int main() {
                         else if (ev.key.code == sf::Keyboard::Num4) numIdx = 3;
                         else if (ev.key.code == sf::Keyboard::Num5) numIdx = 4;
                         else if (ev.key.code == sf::Keyboard::Num6) numIdx = 5;
+                        else if (ev.key.code == sf::Keyboard::Num7) numIdx = 6;
 
                         if (state.activeModal == ActiveModal::Market) {
                             if (numIdx >= 0 && numIdx < 5) {
@@ -132,6 +133,7 @@ int main() {
                                 else if (numIdx == 3) sendClientActionTCP(net, NetActionType::UpgradeSecurity);
                                 else if (numIdx == 4) sendClientActionTCP(net, NetActionType::UpgradeCreature);
                                 else if (numIdx == 5) sendClientActionTCP(net, NetActionType::SellNearest, 1);
+                                else if (numIdx == 6) sendClientActionTCP(net, NetActionType::FuseCreatures);
                             } else {
                                 if (numIdx == 0) upgradeBaseSlots(state, state.modalPlayerId);
                                 else if (numIdx == 1) upgradePlayerSpeed(state, state.modalPlayerId);
@@ -139,6 +141,7 @@ int main() {
                                 else if (numIdx == 3) upgradeBaseSecurity(state, state.modalPlayerId);
                                 else if (numIdx == 4) upgradeCreatureLevel(state, state.modalPlayerId, -1);
                                 else if (numIdx == 5) sellWeakestOwnedCreature(state, state.modalPlayerId);
+                                else if (numIdx == 6) fuseDuplicateCreatures(state, state.modalPlayerId);
                             }
                         }
                     } else {

@@ -60,7 +60,8 @@ void triggerDash(GameState& state, Player& p, sf::Vector2f dir) {
 
     p.dashDir = d;
     p.dashTimer = Config::DASH_DURATION;
-    p.dashCooldown = std::max(0.9f, Config::BASE_DASH_COOLDOWN - Config::DASH_COOLDOWN_STEP * static_cast<float>(p.dashLevel - 1));
+    float baseCd = std::max(0.9f, Config::BASE_DASH_COOLDOWN - Config::DASH_COOLDOWN_STEP * static_cast<float>(p.dashLevel - 1));
+    p.dashCooldown = (p.sigmaSpeedTimer > 0.f) ? (baseCd * 0.5f) : baseCd;
     p.slipTimer = 0.f;
 
     spawnParticles(state, p.pos, p.color, 12, 130.f, 5.f);
@@ -85,33 +86,39 @@ void triggerBonk(GameState& state, Player& p) {
     spawnParticles(state, hitCenter, sf::Color(255, 215, 85), 14, 155.f, 6.f);
     if (!p.isBot) queueSound(state, SoundId::Bonk);
 
+    bool mega = (p.megaBonkTimer > 0.f);
+    float range = mega ? (Config::BONK_RANGE * 1.6f) : Config::BONK_RANGE;
+    float pushDist = mega ? 95.f : 54.f;
+
     bool landedHit = false;
     for (auto& enemy : state.players) {
         if (enemy.id == p.id || enemy.respawnTimer > 0.f) continue;
         if (isPlayerInSafeZone(state, enemy.pos)) continue;
 
         float d = vecDist(hitCenter, enemy.pos);
-        if (d <= Config::BONK_RANGE) {
+        if (d <= range) {
             landedHit = true;
             sf::Vector2f push = vecNormalize(enemy.pos - p.pos);
             if (vecLength(push) < 0.01f) push = p.facing;
-            enemy.pos += push * 54.f;
+            enemy.pos += push * pushDist;
             resolvePlayerCollisions(state, enemy);
 
-            // Cancel stealing progress!
             enemy.stealingCreatureId = -1;
             enemy.stealProgress = 0.f;
 
-            // Immediately knock any carried creature right out of the thief's hands!
             if (enemy.carryingCreatureId >= 0) {
                 dropCarriedCreature(state, enemy, true);
                 pushToast(state, p.name + " BONKED " + enemy.name + " and recovered the creature!", sf::Color(115, 255, 160));
             }
 
+            claimBountyIfTarget(state, p.id, enemy.id);
+            checkContractCompletion(state, p.id, ContractType::BonkRival);
+
             if (enemy.invulnTimer <= 0.f) {
-                enemy.hp = std::max(0, enemy.hp - Config::BONK_DAMAGE);
+                enemy.hp = std::max(0, enemy.hp - (mega ? Config::BONK_DAMAGE + 12 : Config::BONK_DAMAGE));
                 enemy.invulnTimer = 0.45f;
                 if (enemy.hp <= 0) {
+                    enemy.stealStreak = 0;
                     enemy.respawnTimer = 2.0f;
                     enemy.pos = state.bases[enemy.id].spawnPos;
                     spawnFloatingText(state, enemy.pos, "BONK KO!", sf::Color(255, 85, 85), 20);
@@ -119,7 +126,8 @@ void triggerBonk(GameState& state, Player& p) {
             }
 
             spawnParticles(state, enemy.pos, sf::Color(255, 120, 65), 18, 175.f, 6.f);
-            spawnFloatingText(state, enemy.pos + sf::Vector2f(0.f, -20.f), "BONK!!", sf::Color(255, 210, 60), 22);
+            spawnFloatingText(state, enemy.pos + sf::Vector2f(0.f, -20.f),
+                              mega ? "MEGA BONK!!" : "BONK!!", sf::Color(255, 210, 60), mega ? 25 : 22);
         }
     }
 
@@ -214,6 +222,16 @@ void updatePlayerPhysics(GameState& state, Player& p, float dt, sf::Vector2f mov
     if (p.slipTimer > 0.f) p.slipTimer = std::max(0.f, p.slipTimer - dt);
     if (p.slowTimer > 0.f) p.slowTimer = std::max(0.f, p.slowTimer - dt);
     if (p.slimeTimer > 0.f) p.slimeTimer = std::max(0.f, p.slimeTimer - dt);
+    if (p.speedPadTimer > 0.f) p.speedPadTimer = std::max(0.f, p.speedPadTimer - dt);
+    if (p.portalCooldown > 0.f) p.portalCooldown = std::max(0.f, p.portalCooldown - dt);
+    if (p.sigmaSpeedTimer > 0.f) p.sigmaSpeedTimer = std::max(0.f, p.sigmaSpeedTimer - dt);
+    if (p.ghostCloakTimer > 0.f) p.ghostCloakTimer = std::max(0.f, p.ghostCloakTimer - dt);
+    if (p.cashMagnetTimer > 0.f) p.cashMagnetTimer = std::max(0.f, p.cashMagnetTimer - dt);
+    if (p.megaBonkTimer > 0.f) p.megaBonkTimer = std::max(0.f, p.megaBonkTimer - dt);
+    if (p.ironShieldTimer > 0.f) {
+        p.ironShieldTimer = std::max(0.f, p.ironShieldTimer - dt);
+        if (p.ironShieldTimer <= 0.f) p.ironShieldCharges = 0;
+    }
     if (p.flexCooldown > 0.f) p.flexCooldown = std::max(0.f, p.flexCooldown - dt);
     if (p.flexActive) {
         p.flexTimer -= dt;
@@ -250,13 +268,28 @@ void updatePlayerPhysics(GameState& state, Player& p, float dt, sf::Vector2f mov
     } else {
         float baseSpeed = Config::BASE_PLAYER_SPEED + Config::SPEED_UPGRADE_STEP * static_cast<float>(p.speedLevel - 1);
         float mult = getEventSpeedMultiplier(state.activeEvent);
+        if (p.speedPadTimer > 0.f) mult *= 1.45f;
+        if (p.sigmaSpeedTimer > 0.f) mult *= 1.40f;
         if (p.carryingCreatureId >= 0) {
-            // Brief adrenaline burst during Getaway Shield, then standard carry weight
             mult *= (p.getawayShieldTimer > 0.f) ? 1.05f : Config::CARRY_SPEED_MULTIPLIER;
         }
         if (p.slimeTimer > 0.f) mult *= 0.35f;
         else if (p.slowTimer > 0.f) mult *= 0.58f;
-        p.vel = normIn * (baseSpeed * mult);
+
+        // Check if standing on an Ice Patch (Frost Fortress) -> fun low-friction drift!
+        bool onIce = false;
+        for (const auto& z : state.mapZones) {
+            if (z.type == MapZoneType::IcePatch && vecDist(p.pos, z.pos) <= z.radius) {
+                onIce = true;
+                break;
+            }
+        }
+        sf::Vector2f targetVel = normIn * (baseSpeed * mult * (onIce ? 1.18f : 1.f));
+        if (onIce) {
+            p.vel += (targetVel - p.vel) * std::min(1.f, 3.2f * dt);
+        } else {
+            p.vel = targetVel;
+        }
     }
 
     p.pos += p.vel * dt;

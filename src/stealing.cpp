@@ -101,6 +101,19 @@ void updateStealing(GameState& state, float dt, const std::vector<bool>& stealHe
                     p.carryingCreatureId = -1;
                     p.carryHitsTaken = 0;
                     p.stealsCompleted++;
+                    p.stealStreak++;
+
+                    if (p.stealStreak >= 2) {
+                        int streakBonus = p.stealStreak * 75;
+                        p.money += streakBonus;
+                        p.totalEarned += streakBonus;
+                        spawnFloatingText(state, p.pos + sf::Vector2f(0.f, -30.f),
+                                          "STREAK x" + std::to_string(p.stealStreak) + "! +$" + std::to_string(streakBonus),
+                                          sf::Color(255, 165, 55), 20);
+                    }
+
+                    claimBountyIfTarget(state, p.id, prevOwner);
+                    checkContractCompletion(state, p.id, ContractType::StealCreature);
 
                     const CreatureDef& def = Config::getCreatureDef(c->species);
                     spawnParticles(state, c->homePos, sf::Color(110, 255, 140), 28, 180.f, 7.f);

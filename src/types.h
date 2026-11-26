@@ -101,7 +101,10 @@ enum class CreatureSpecies {
     CappuccinioAssassino = 4,
     Sharkanini67 = 5,
     The67God = 6,
-    Count = 7
+    TralaleroTralala = 7,
+    BombardiroCrocodilo = 8,
+    TungTungSahur = 9,
+    Count = 10
 };
 
 enum class ProjectileType {
@@ -112,7 +115,65 @@ enum class ProjectileType {
     EspressoShot,
     WaterJet,
     Giant67,
-    Rain67
+    Rain67,
+    BouncingSneaker,
+    MiniBomb,
+    SonicWave
+};
+
+enum class MapZoneType {
+    SpeedPad,
+    IcePatch,
+    LavaGeyser,
+    PortalA,
+    PortalB
+};
+
+enum class PowerUpType {
+    SigmaSpeed = 0,
+    GhostCloak = 1,
+    IronShield = 2,
+    CashMagnet = 3,
+    MegaBonk = 4,
+    Count = 5
+};
+
+enum class ContractType {
+    StealCreature = 0,
+    BonkRival = 1,
+    UseCounterFlex = 2,
+    BuyFromMarket = 3,
+    FuseCreatures = 4,
+    OpenCrate = 5,
+    Count = 6
+};
+
+struct MapZone {
+    MapZoneType type = MapZoneType::SpeedPad;
+    sf::Vector2f pos{0.f, 0.f};
+    float radius = 44.f;
+    float timer = 0.f;
+    bool active = true; // For LavaGeyser: true when erupting!
+};
+
+struct ArenaPowerUp {
+    PowerUpType type = PowerUpType::SigmaSpeed;
+    sf::Vector2f pos{0.f, 0.f};
+    float lifetime = 18.f;
+    bool active = true;
+};
+
+struct MysteryCrate {
+    bool active = false;
+    sf::Vector2f pos{0.f, 0.f};
+    int openerPlayerId = -1;
+    float openProgress = 0.f;
+    float spawnTimer = 35.f;
+};
+
+struct Contract {
+    ContractType type = ContractType::StealCreature;
+    int reward = 250;
 };
 
 enum class RandomEventType {
@@ -197,6 +258,7 @@ struct Projectile {
     float maxLifetime = 3.f;
     bool piercing = false;
     bool isTrap = false;            // Banana peel lingers on ground
+    int bouncesLeft = 0;            // Tralalero bouncing sneakers!
     bool alive = true;
 };
 
@@ -264,6 +326,20 @@ struct Player {
     sf::Vector2f slipVel{0.f, 0.f};
     float slowTimer = 0.f;
     float slimeTimer = 0.f;
+
+    // Interactive map gimmicks & Arena Power-Up buffs
+    float speedPadTimer = 0.f;
+    float portalCooldown = 0.f;
+    float sigmaSpeedTimer = 0.f;
+    float ghostCloakTimer = 0.f;
+    int ironShieldCharges = 0;
+    float ironShieldTimer = 0.f;
+    float cashMagnetTimer = 0.f;
+    float megaBonkTimer = 0.f;
+
+    // Live Heist Contract & Steal Streak
+    Contract activeContract;
+    int stealStreak = 0;
 
     // Stealing & carrying
     int stealingCreatureId = -1;
@@ -400,6 +476,14 @@ struct GameState {
     std::vector<sf::FloatRect> obstacles;
     sf::FloatRect marketZone;
     NavGrid navGrid;
+
+    // Interactive map zones, arena power-ups, mystery crate & bounty
+    std::vector<MapZone> mapZones;
+    std::vector<ArenaPowerUp> powerUps;
+    float powerUpSpawnTimer = 14.f;
+    MysteryCrate mysteryCrate;
+    int bountyPlayerId = -1;
+    int bountyReward = 250;
 
     // Market
     std::vector<MarketOffer> marketOffers;

@@ -10,6 +10,8 @@ bool tryBuyNearestMarketPedestal(GameState& state, int playerId);
 
 bool sellNearestOwnedCreature(GameState& state, int playerId);
 bool sellWeakestOwnedCreature(GameState& state, int playerId);
+bool canFuseAnyCreatures(const GameState& state, int playerId, std::string* outPreview = nullptr);
+bool fuseDuplicateCreatures(GameState& state, int playerId);
 
 bool isPlayerNearMarket(const GameState& state, int playerId);
 bool isPlayerNearOwnUpgrade(const GameState& state, int playerId);

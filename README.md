@@ -13,12 +13,15 @@
     - **Solo vs AI Bots** – jūs + nuo **1 iki 9** protingų AI botų (su kliūčių apėjimu ir aktyvia gynyba!).
     - **Local 2P (+ Bots)** – 2 žaidėjai viename ekrane (`WASD` prieš `Rodykles`) + **0–8** AI botai.
     - **LAN Multiplayer (Host / Join iki 10 žaidėjų)** – server-authoritative hibridinė **TCP + UDP** tinklo architektūra su saugiu numatytuoju `LOCALHOST ONLY` (127.0.0.1) režimu ir `sessionToken` autentifikavimu.
-- **4 skirtingi žemėlapiai (pasirenkami pagrindiniame meniu, automatiškai prisitaiko prie 2–10 bazių):**
-  1. **CLASSIC BRAINROT PARK** – subalansuota žalia arena su simetriškomis priedangos kolonomis.
-  2. **FRIDGERINO ICE LAB** – užšalusi laboratorija su ilgais ledo bunkeriais ir taktinėmis linijomis.
-  3. **OHIO LAVA CITADEL** – obsidiano tvirtovė su magmos gyslomis ir siaurais pabėgimo koridoriais.
-  4. **CYBER 67 METROPOLIS** – neoninis synthwave labirintas greitiems *Dash* manevrams.
-- **7 unikalios *Brainrot* būtybės** su skirtingais sviediniais ir efektais:
+- **4 skirtingi žemėlapiai su unikaliomis interaktyviomis mechanikomis (automatiškai prisitaiko prie 2–10 bazių):**
+  1. **CLASSIC BRAINROT PARK** – subalansuota arena su **Speed Boost Pads** greičio zonomis.
+  2. **FRIDGERINO ICE LAB** – užšalusi laboratorija su ilgais bunkeriais ir **Ice Drift** ledo zonomis.
+  3. **OHIO LAVA CITADEL** – obsidiano tvirtovė su pulsuojančiais **Lava Geysers** geizeriais.
+  4. **CYBER 67 METROPOLIS** – neoninis labirintas su sujungtais **Teleport Portals** portalais.
+- **10 unikalių *Brainrot* būtybių** su skirtingais sviediniais (įskaitant naujas **Tralalero Tralala** su rikošetuojančiais sportbačiais, **Bombardiro Crocodilo** su mini-bombomis ir **Tung Tung Sahur** su 360° garsine šoko banga!).
+- **Arenos *Power-Up'ai* ir *Mystery Crate*:** *Sigma Speed*, *Ghost Cloak*, *Iron Shield*, *Cash Magnet*, *Mega Bonk* bei auksinė paslapčių skrynia (`Hold E`).
+- **Mutation Fusion Lab (`[U] → [7]`):** suliekite 2 vienodas būtybes į aukštesnę mutaciją (`Normal → Golden → Diamond → Rainbow → 67 MUTATION`).
+- **Gyvos mini-užduotys (*Contracts*), *Steal Streak* ir *Bounty* sistema:** vykdykite mini-užduotis už pinigines premijas ir medžiokite lyderį su auksine `BOUNTY +$250` karūna!
   1. **Bananini Criminalini** *(Common)* – bananų žievelės (priverčia slysti!)
   2. **Fridgerino** *(Common)* – ledo kubeliai (sulėtina 45 %)
   3. **Pigeonio Mafia** *(Rare)* – sprogstantys kiaušiniai (AoE sprogimas + atstūmimas)

@@ -163,8 +163,78 @@ namespace Config {
             CreatureSpecies::Sharkanini67,
             true,
             sf::Color(255, 200, 45), sf::Color(255, 75, 225)
+        },
+        {
+            CreatureSpecies::TralaleroTralala,
+            "Tralalero Tralala",
+            "Tralalero",
+            "Bouncing sneakers (ricochet!)",
+            Rarity::Rare,
+            380, 52.f, 1.40f, 300.f,
+            ProjectileType::BouncingSneaker,
+            CreatureSpecies::BombardiroCrocodilo,
+            false,
+            sf::Color(55, 185, 235), sf::Color(255, 255, 255)
+        },
+        {
+            CreatureSpecies::BombardiroCrocodilo,
+            "Bombardiro Crocodilo",
+            "Bombardiro",
+            "Mini-bomb blast (AoE)",
+            Rarity::Epic,
+            960, 122.f, 1.85f, 330.f,
+            ProjectileType::MiniBomb,
+            CreatureSpecies::TungTungSahur,
+            false,
+            sf::Color(88, 175, 72), sf::Color(175, 185, 195)
+        },
+        {
+            CreatureSpecies::TungTungSahur,
+            "Tung Tung Sahur",
+            "Tung Tung",
+            "360 drum shockwave!",
+            Rarity::Legendary,
+            3100, 420.f, 1.95f, 220.f,
+            ProjectileType::SonicWave,
+            CreatureSpecies::TralaleroTralala,
+            false,
+            sf::Color(185, 128, 72), sf::Color(255, 225, 130)
         }
     }};
+
+    inline const char* getPowerUpName(PowerUpType t) {
+        switch (t) {
+            case PowerUpType::SigmaSpeed: return "SIGMA SPEED";
+            case PowerUpType::GhostCloak: return "GHOST CLOAK";
+            case PowerUpType::IronShield: return "IRON SHIELD";
+            case PowerUpType::CashMagnet: return "CASH MAGNET";
+            case PowerUpType::MegaBonk:   return "MEGA BONK";
+            default:                      return "BOOST";
+        }
+    }
+
+    inline sf::Color getPowerUpColor(PowerUpType t) {
+        switch (t) {
+            case PowerUpType::SigmaSpeed: return sf::Color(95, 250, 150);
+            case PowerUpType::GhostCloak: return sf::Color(185, 155, 255);
+            case PowerUpType::IronShield: return sf::Color(95, 215, 255);
+            case PowerUpType::CashMagnet: return sf::Color(255, 220, 65);
+            case PowerUpType::MegaBonk:   return sf::Color(255, 115, 75);
+            default:                      return sf::Color::White;
+        }
+    }
+
+    inline const char* getContractDesc(ContractType c) {
+        switch (c) {
+            case ContractType::StealCreature:  return "Steal any enemy Brainrot";
+            case ContractType::BonkRival:      return "BONK a rival player";
+            case ContractType::UseCounterFlex: return "Use Counter-Flex [Q] on a rival";
+            case ContractType::BuyFromMarket:  return "Buy a Brainrot from Market";
+            case ContractType::FuseCreatures:  return "Fuse 2 duplicate Brainrots [U->7]";
+            case ContractType::OpenCrate:      return "Open a Mystery Crate [Hold E]";
+            default:                           return "Collect Brainrots";
+        }
+    }
 
     inline const CreatureDef& getCreatureDef(CreatureSpecies s) {
         size_t idx = static_cast<size_t>(s);

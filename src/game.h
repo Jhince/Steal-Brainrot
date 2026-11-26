@@ -27,6 +27,11 @@ double getCreatureMarketValue(const Creature& c);
 double getPlayerIncomePerSec(const GameState& state, int playerId);
 bool isPlayerInSafeZone(const GameState& state, sf::Vector2f pos);
 
+// Contracts & Bounty helpers
+void assignNewContract(Player& p);
+void checkContractCompletion(GameState& state, int playerId, ContractType completedType);
+void claimBountyIfTarget(GameState& state, int hunterId, int victimId);
+
 // Core lifecycle
 void initGame(GameState& state);
 void startNewMatch(GameState& state);

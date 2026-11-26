@@ -24,17 +24,21 @@ Mutation rollMutation(bool boosted67) {
 static CreatureSpecies rollMarketSpecies(bool guaranteedHighTier) {
     float r = randFloat(0.f, 100.f);
     if (guaranteedHighTier) {
-        if (r < 28.f) return CreatureSpecies::The67God;
-        if (r < 72.f) return CreatureSpecies::Sharkanini67;
-        return CreatureSpecies::CappuccinioAssassino;
+        if (r < 22.f) return CreatureSpecies::The67God;
+        if (r < 42.f) return CreatureSpecies::TungTungSahur;
+        if (r < 74.f) return CreatureSpecies::Sharkanini67;
+        return CreatureSpecies::BombardiroCrocodilo;
     }
-    if (r < 24.f) return CreatureSpecies::BananiniCriminalini;
-    if (r < 46.f) return CreatureSpecies::Fridgerino;
-    if (r < 64.f) return CreatureSpecies::PigeonioMafia;
-    if (r < 80.f) return CreatureSpecies::FrogginiRizzini;
-    if (r < 90.f) return CreatureSpecies::CappuccinioAssassino;
-    if (r < 97.f) return CreatureSpecies::Sharkanini67;
-    return CreatureSpecies::The67God;
+    if (r < 19.f) return CreatureSpecies::BananiniCriminalini;
+    if (r < 37.f) return CreatureSpecies::Fridgerino;
+    if (r < 50.f) return CreatureSpecies::PigeonioMafia;
+    if (r < 62.f) return CreatureSpecies::FrogginiRizzini;
+    if (r < 73.f) return CreatureSpecies::TralaleroTralala;
+    if (r < 81.f) return CreatureSpecies::CappuccinioAssassino;
+    if (r < 88.f) return CreatureSpecies::BombardiroCrocodilo;
+    if (r < 94.f) return CreatureSpecies::Sharkanini67;
+    if (r < 97.5f) return CreatureSpecies::The67God;
+    return CreatureSpecies::TungTungSahur;
 }
 
 void refreshMarket(GameState& state, bool guaranteedRare67) {
@@ -193,6 +197,76 @@ bool sellWeakestOwnedCreature(GameState& state, int playerId) {
     return sellCreatureByIndex(state, playerId, static_cast<size_t>(bestIdx));
 }
 
+static bool findFusionPair(const GameState& state, int playerId, size_t& outIdxA, size_t& outIdxB) {
+    for (size_t i = 0; i < state.creatures.size(); ++i) {
+        const auto& a = state.creatures[i];
+        if (a.ownerId != playerId || a.isBeingCarried || a.mutation == Mutation::Mutation67) continue;
+        for (size_t j = i + 1; j < state.creatures.size(); ++j) {
+            const auto& b = state.creatures[j];
+            if (b.ownerId == playerId && !b.isBeingCarried &&
+                a.species == b.species && a.mutation == b.mutation) {
+                outIdxA = i;
+                outIdxB = j;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool canFuseAnyCreatures(const GameState& state, int playerId, std::string* outPreview) {
+    size_t idxA = 0, idxB = 0;
+    if (!findFusionPair(state, playerId, idxA, idxB)) return false;
+    if (outPreview) {
+        const Creature& a = state.creatures[idxA];
+        const CreatureDef& def = Config::getCreatureDef(a.species);
+        Mutation nextM = static_cast<Mutation>(static_cast<int>(a.mutation) + 1);
+        *outPreview = "2x " + std::string(def.shortName) + " -> " + Config::getMutationName(nextM) + "!";
+    }
+    return true;
+}
+
+bool fuseDuplicateCreatures(GameState& state, int playerId) {
+    if (playerId < 0 || playerId >= static_cast<int>(state.players.size())) return false;
+    Player& p = state.players[playerId];
+    size_t idxA = 0, idxB = 0;
+    if (!findFusionPair(state, playerId, idxA, idxB)) {
+        if (!p.isBot) {
+            pushToast(state, "Need 2 identical Brainrots (same species & mutation) to Fuse!", sf::Color(255, 165, 95));
+            queueSound(state, SoundId::Error);
+        }
+        return false;
+    }
+
+    int removedId = state.creatures[idxB].id;
+    int keepLevel = std::max(state.creatures[idxA].level, state.creatures[idxB].level);
+    Creature& kept = state.creatures[idxA];
+    kept.mutation = static_cast<Mutation>(static_cast<int>(kept.mutation) + 1);
+    kept.level = keepLevel;
+
+    const CreatureDef& def = Config::getCreatureDef(kept.species);
+    std::string newName = std::string(Config::getMutationName(kept.mutation)) + " " + def.shortName;
+    sf::Vector2f fusePos = kept.pos;
+
+    // Cancel any thief currently targeting the consumed duplicate
+    for (auto& pl : state.players) {
+        if (pl.stealingCreatureId == removedId) {
+            pl.stealingCreatureId = -1;
+            pl.stealProgress = 0.f;
+        }
+    }
+    state.creatures.erase(state.creatures.begin() + static_cast<ptrdiff_t>(idxB));
+
+    spawnParticles(state, fusePos, sf::Color(255, 120, 255), 30, 190.f, 7.f);
+    spawnFloatingText(state, fusePos, "FUSED: " + newName + "!", sf::Color(255, 225, 75), 21);
+    if (!p.isBot) {
+        queueSound(state, SoundId::StealSuccess);
+        pushToast(state, "FUSION LAB: Created " + newName + " (1 slot freed)!", sf::Color(255, 165, 255));
+    }
+    checkContractCompletion(state, playerId, ContractType::FuseCreatures);
+    return true;
+}
+
 bool rerollMarket(GameState& state, int playerId) {
     if (playerId < 0 || playerId >= static_cast<int>(state.players.size())) return false;
     Player& p = state.players[playerId];
@@ -256,6 +330,7 @@ bool buyMarketOffer(GameState& state, int playerId, int offerIndex) {
             spawnParticles(state, c->pos, Config::getRarityColor(def.rarity), 18, 130.f, 6.f);
             spawnFloatingText(state, c->pos, "NEW! " + fullName, Config::getRarityColor(def.rarity), 16);
         }
+        checkContractCompletion(state, playerId, ContractType::BuyFromMarket);
         return true;
     }
     return false;
@@ -452,7 +527,7 @@ void updateEconomy(GameState& state, float dt) {
             b.alarmTimer = std::max(0.f, b.alarmTimer - dt);
         }
 
-        bool onVault = (vecDist(owner.pos, b.vaultPos) < 52.f);
+        bool onVault = (vecDist(owner.pos, b.vaultPos) < 52.f) || (owner.cashMagnetTimer > 0.f);
         if (!onVault) {
             // Reset timer when stepping off so the next visit collects immediately
             b.vaultCollectTimer = 0.f;
@@ -463,12 +538,16 @@ void updateEconomy(GameState& state, float dt) {
             if (b.storedMoney >= 1.f && b.vaultCollectTimer <= 0.f) {
                 double collected = std::floor(b.storedMoney);
                 b.storedMoney -= static_cast<float>(collected);
+                if (owner.cashMagnetTimer > 0.f) {
+                    collected = std::floor(collected * 1.5);
+                }
                 owner.money += collected;
                 owner.totalEarned += collected;
                 b.vaultCollectTimer = 0.65f;
 
-                spawnParticles(state, b.vaultPos, sf::Color(255, 225, 70), 12, 110.f, 5.f);
-                spawnFloatingText(state, b.vaultPos + sf::Vector2f(0.f, -20.f),
+                sf::Vector2f popPos = (owner.cashMagnetTimer > 0.f) ? owner.pos : b.vaultPos;
+                spawnParticles(state, popPos, sf::Color(255, 225, 70), 12, 110.f, 5.f);
+                spawnFloatingText(state, popPos + sf::Vector2f(0.f, -20.f),
                                   "+$" + std::to_string(static_cast<int>(collected)),
                                   sf::Color(110, 255, 120), 20);
                 if (!owner.isBot) {

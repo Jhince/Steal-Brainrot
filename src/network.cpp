@@ -194,7 +194,7 @@ namespace {
                       >> pt >> own >> pr.radius >> pr.isTrap)) {
                 return;
             }
-            pr.type = (pt <= static_cast<sf::Uint8>(ProjectileType::Rain67))
+            pr.type = (pt <= static_cast<sf::Uint8>(ProjectileType::SonicWave))
                 ? static_cast<ProjectileType>(pt) : ProjectileType::BananaPeel;
             pr.ownerPlayerId = own;
             pr.radius = std::clamp(pr.radius, 4.f, 32.f);
@@ -478,6 +478,9 @@ void updateNetworkHost(NetworkState& net, GameState& state, float dt) {
                         break;
                     case NetActionType::UpgradeCreature:
                         if (isPlayerNearOwnUpgrade(state, pid)) upgradeCreatureLevel(state, pid, -1);
+                        break;
+                    case NetActionType::FuseCreatures:
+                        if (isPlayerNearOwnUpgrade(state, pid)) fuseDuplicateCreatures(state, pid);
                         break;
                 }
             }

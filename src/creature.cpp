@@ -91,6 +91,24 @@ static void spawnProjectileInstance(GameState& state, const Creature& c, sf::Vec
             pr.maxLifetime = 4.0f;
             pr.piercing = true;
             break;
+        case ProjectileType::BouncingSneaker:
+            speed = 385.f;
+            pr.radius = 11.f;
+            pr.maxLifetime = 3.2f;
+            pr.bouncesLeft = 2;
+            break;
+        case ProjectileType::MiniBomb:
+            speed = 370.f;
+            pr.radius = 12.f;
+            pr.maxLifetime = 1.65f;
+            break;
+        case ProjectileType::SonicWave:
+            speed = 0.f;
+            pr.pos = c.pos;
+            pr.radius = 22.f;
+            pr.maxLifetime = 0.55f;
+            pr.piercing = true;
+            break;
     }
 
     pr.vel = dir * speed;
@@ -148,18 +166,18 @@ void updateCreatures(GameState& state, float dt) {
 
         // 1. Check Counter-Brainrot triggers (Flex hologram OR enemy carrying counter creature)
         bool triggeredCounter = false;
+        int flexTriggerPlayerId = -1;
         float flexRange = Config::FLEX_RADIUS * counterRangeMult;
         for (const auto& p : state.players) {
             if (p.id == c.ownerId) continue;
 
-            // Active Flex decoy hologram
             if (p.flexActive && vecDist(c.pos, p.flexPos) <= flexRange) {
                 if (isCounteredBy(def, p.flexSpecies)) {
                     triggeredCounter = true;
+                    flexTriggerPlayerId = p.id;
                     break;
                 }
             }
-            // Carried creature
             if (p.carryingCreatureId >= 0 && vecDist(c.pos, p.pos) <= def.detectRange * counterRangeMult) {
                 const Creature* carried = findCreatureByIdConst(state, p.carryingCreatureId);
                 if (carried && isCounteredBy(def, carried->species)) {
@@ -176,20 +194,20 @@ void updateCreatures(GameState& state, float dt) {
                 const char* msg = (c.species == CreatureSpecies::The67God) ? "DANCING!!" : "DISTRACTED!";
                 spawnFloatingText(state, c.pos + sf::Vector2f(0.f, -26.f), msg, sf::Color(255, 140, 255), 16);
                 spawnParticles(state, c.pos, sf::Color(255, 130, 240), 10, 90.f, 5.f);
+                if (flexTriggerPlayerId >= 0) {
+                    checkContractCompletion(state, flexTriggerPlayerId, ContractType::UseCounterFlex);
+                }
             }
         } else if (c.distractedTimer > 0.f) {
             c.distractedTimer = std::max(0.f, c.distractedTimer - dt);
         }
 
         if (c.distractedTimer > 0.f) {
-            // Distracted / dancing creatures do NOT shoot!
             c.burstRemaining = 0;
             continue;
         }
 
-        // 2. Find nearest enemy thief in detection range
-        // Fairer heist rule: creatures only aggro if you are actively stealing THEM,
-        // OR if you step within close guard distance (175px) inside their base (not sniping from across the base!)
+        // 2. Find nearest enemy thief in detection range (Ghost Cloak hides you until you start stealing!)
         int targetPlayerId = -1;
         float bestDist = std::min(def.detectRange, 185.f);
         bool beingStolenRightNow = false;
@@ -204,6 +222,7 @@ void updateCreatures(GameState& state, float dt) {
                 beingStolenRightNow = true;
                 break;
             }
+            if (p.ghostCloakTimer > 0.f) continue; // Ghost Cloak stealth!
             if (d < bestDist) {
                 bool inBase = state.bases[c.ownerId].bounds.contains(p.pos);
                 if (inBase && d < 175.f) {
@@ -288,11 +307,16 @@ void updateProjectiles(GameState& state, float dt) {
 
         pr.lifetime -= dt;
         if (pr.lifetime <= 0.f) {
-            if (pr.type == ProjectileType::ExplosiveEgg) {
+            if (pr.type == ProjectileType::ExplosiveEgg || pr.type == ProjectileType::MiniBomb) {
                 explodeEgg(state, pr);
             }
             pr.alive = false;
             continue;
+        }
+
+        // Tung Tung Sahur 360-degree expanding drum shockwave!
+        if (pr.type == ProjectileType::SonicWave) {
+            pr.radius += 225.f * dt;
         }
 
         // Banana peel slows down to sit on the ground as a slippery trap!
@@ -300,39 +324,58 @@ void updateProjectiles(GameState& state, float dt) {
             pr.vel *= std::max(0.f, 1.f - 2.6f * dt);
         }
 
+        sf::Vector2f prevPos = pr.pos;
         pr.pos += pr.vel * dt;
 
-        // World boundary check
-        if (pr.pos.x < 0.f || pr.pos.x > state.worldWidth ||
-            pr.pos.y < 0.f || pr.pos.y > state.worldHeight) {
-            pr.alive = false;
-            continue;
+        // World boundary check (with bounce for BouncingSneaker!)
+        if (pr.pos.x < 6.f || pr.pos.x > state.worldWidth - 6.f ||
+            pr.pos.y < 6.f || pr.pos.y > state.worldHeight - 6.f) {
+            if (pr.bouncesLeft > 0) {
+                if (pr.pos.x < 6.f || pr.pos.x > state.worldWidth - 6.f) pr.vel.x = -pr.vel.x;
+                if (pr.pos.y < 6.f || pr.pos.y > state.worldHeight - 6.f) pr.vel.y = -pr.vel.y;
+                pr.pos = prevPos;
+                pr.bouncesLeft--;
+            } else {
+                pr.alive = false;
+                continue;
+            }
         }
 
         // Safe zone blocks projectiles
-        if (pr.type != ProjectileType::Rain67 && state.marketZone.contains(pr.pos)) {
+        if (pr.type != ProjectileType::Rain67 && pr.type != ProjectileType::SonicWave && state.marketZone.contains(pr.pos)) {
             pr.alive = false;
             spawnParticles(state, pr.pos, sf::Color(150, 230, 255), 5, 70.f, 4.f);
             continue;
         }
 
-        // Obstacle collision (non-piercing)
+        // Obstacle collision (non-piercing; BouncingSneaker ricochets!)
         if (!pr.piercing) {
             bool hitWall = false;
+            sf::FloatRect hitRect;
             for (const auto& obs : state.obstacles) {
                 if (obs.contains(pr.pos)) {
                     hitWall = true;
+                    hitRect = obs;
                     break;
                 }
             }
             if (hitWall) {
-                if (pr.type == ProjectileType::ExplosiveEgg) {
-                    explodeEgg(state, pr);
+                if (pr.bouncesLeft > 0) {
+                    bool hitFromSide = (prevPos.x < hitRect.left || prevPos.x > hitRect.left + hitRect.width);
+                    if (hitFromSide) pr.vel.x = -pr.vel.x;
+                    else pr.vel.y = -pr.vel.y;
+                    pr.pos = prevPos;
+                    pr.bouncesLeft--;
+                    spawnParticles(state, pr.pos, sf::Color(90, 215, 255), 6, 95.f, 4.f);
                 } else {
-                    spawnParticles(state, pr.pos, sf::Color(220, 220, 220), 5, 70.f, 4.f);
+                    if (pr.type == ProjectileType::ExplosiveEgg || pr.type == ProjectileType::MiniBomb) {
+                        explodeEgg(state, pr);
+                    } else {
+                        spawnParticles(state, pr.pos, sf::Color(220, 220, 220), 5, 70.f, 4.f);
+                    }
+                    pr.alive = false;
+                    continue;
                 }
-                pr.alive = false;
-                continue;
             }
         }
 
@@ -340,17 +383,27 @@ void updateProjectiles(GameState& state, float dt) {
         for (auto& p : state.players) {
             if (p.id == pr.ownerPlayerId || p.respawnTimer > 0.f) continue;
             if (isPlayerInSafeZone(state, p.pos)) continue;
-            if (p.getawayShieldTimer > 0.f) continue; // Brief getaway shield protects right after snagging!
+            if (p.getawayShieldTimer > 0.f) continue;
 
             float hitDist = p.radius + pr.radius;
             if (vecDistSq(p.pos, pr.pos) <= hitDist * hitDist) {
-                if (pr.type == ProjectileType::ExplosiveEgg) {
+                // Iron Shield absorbs hits!
+                if (p.ironShieldCharges > 0) {
+                    p.ironShieldCharges--;
+                    p.invulnTimer = 0.4f;
+                    spawnParticles(state, p.pos, sf::Color(95, 225, 255), 16, 150.f, 6.f);
+                    spawnFloatingText(state, p.pos, "SHIELD BLOCKED!", sf::Color(115, 235, 255), 17);
+                    if (!p.isBot) queueSound(state, SoundId::DoorLock);
+                    if (pr.type != ProjectileType::SonicWave) pr.alive = false;
+                    break;
+                }
+
+                if (pr.type == ProjectileType::ExplosiveEgg || pr.type == ProjectileType::MiniBomb) {
                     explodeEgg(state, pr);
                     pr.alive = false;
                     break;
                 }
 
-                // Apply unique brainrot projectile effects!
                 sf::Vector2f impactDir = vecNormalize(pr.vel);
                 if (vecLength(impactDir) < 0.01f) impactDir = vecNormalize(p.pos - pr.pos);
 
@@ -386,6 +439,19 @@ void updateProjectiles(GameState& state, float dt) {
                         dmg = 7;
                         spawnParticles(state, pr.pos, sf::Color(70, 180, 255), 8, 120.f);
                         break;
+                    case ProjectileType::BouncingSneaker:
+                        p.pos += impactDir * 24.f;
+                        dmg = 14;
+                        spawnFloatingText(state, p.pos, "TRALALERO KICK!", sf::Color(80, 210, 255), 17);
+                        spawnParticles(state, pr.pos, sf::Color(80, 210, 255), 10, 125.f);
+                        break;
+                    case ProjectileType::SonicWave:
+                        p.pos += vecNormalize(p.pos - pr.pos) * 58.f;
+                        dmg = 18;
+                        triggerScreenShake(state, 0.16f, 6.f);
+                        spawnFloatingText(state, p.pos, "TUNG TUNG!!", sf::Color(255, 210, 110), 21);
+                        spawnParticles(state, p.pos, sf::Color(255, 215, 120), 14, 155.f, 6.f);
+                        break;
                     case ProjectileType::Giant67:
                     case ProjectileType::Rain67:
                         p.pos += impactDir * 52.f;
@@ -403,32 +469,34 @@ void updateProjectiles(GameState& state, float dt) {
                     p.invulnTimer = 0.35f;
                     if (!p.isBot) queueSound(state, SoundId::Hit);
 
-                    // Carrying penalty: 2 hits knocks the stolen creature out!
                     if (p.carryingCreatureId >= 0) {
                         p.carryHitsTaken++;
                         if (p.carryHitsTaken >= Config::MAX_CARRY_HITS) {
                             dropCarriedCreature(state, p, true);
                         } else {
                             spawnFloatingText(state, p.pos + sf::Vector2f(0.f, -24.f),
-                                              "1 MORE HIT = DROP!", sf::Color(255, 100, 100), 16);
+                                              std::to_string(Config::MAX_CARRY_HITS - p.carryHitsTaken) + " HIT(S) = DROP!",
+                                              sf::Color(255, 100, 100), 15);
                         }
                     }
 
-                    // Knocked out -> brief respawn in own base
                     if (p.hp <= 0) {
                         if (p.carryingCreatureId >= 0) {
                             dropCarriedCreature(state, p, true);
                         }
                         p.stealingCreatureId = -1;
                         p.stealProgress = 0.f;
+                        p.stealStreak = 0;
                         p.respawnTimer = 2.2f;
                         p.pos = state.bases[p.id].spawnPos;
                         spawnFloatingText(state, p.pos, "KO! Respawning...", sf::Color(255, 90, 90), 18);
                     }
                 }
 
-                pr.alive = false;
-                break;
+                if (pr.type != ProjectileType::SonicWave) {
+                    pr.alive = false;
+                    break;
+                }
             }
         }
     }

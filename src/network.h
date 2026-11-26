@@ -20,7 +20,8 @@ enum class NetActionType : sf::Uint8 {
     UpgradeDash,
     UpgradeSecurity,
     UpgradeCreature,
-    BuyPedestal
+    BuyPedestal,
+    FuseCreatures
 };
 
 struct RemoteClient {

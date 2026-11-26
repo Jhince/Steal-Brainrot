@@ -609,7 +609,8 @@ void updateBotAI(GameState& state, Player& bot, float dt, sf::Vector2f& outMove,
                     }
                     outMove = followBotPath(state, bot, ownBase.upgradePos);
                     if (vecDist(bot.pos, ownBase.upgradePos) < 58.f) {
-                        if (findFreeBaseSlot(state, bot.id) < 0) upgradeBaseSlots(state, bot.id);
+                        if (canFuseAnyCreatures(state, bot.id)) fuseDuplicateCreatures(state, bot.id);
+                        else if (findFreeBaseSlot(state, bot.id) < 0) upgradeBaseSlots(state, bot.id);
                         else if (bot.botArchetype == BotArchetype::Guardian && ownBase.securityLevel < 5 && upgradeBaseSecurity(state, bot.id)) {}
                         else if (bot.botArchetype == BotArchetype::Raider && bot.speedLevel < 5 && upgradePlayerSpeed(state, bot.id)) {}
                         else if (upgradeCreatureLevel(state, bot.id, -1)) {}

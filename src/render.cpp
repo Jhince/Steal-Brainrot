@@ -363,6 +363,64 @@ namespace {
                 drawText(window, rc, "67", p, 16, sf::Color::White, true);
                 break;
             }
+            case CreatureSpecies::TralaleroTralala: {
+                // Blue shark wearing crisp white sneakers!
+                sf::CircleShape body(17.f);
+                body.setOrigin(17.f, 17.f);
+                body.setPosition(p.x, p.y - 2.f);
+                body.setFillColor(col1);
+                body.setOutlineThickness(2.f);
+                body.setOutlineColor(sf::Color(25, 85, 130, a));
+                window.draw(body);
+
+                // Two little white sneakers underneath
+                sf::RectangleShape shoe({11.f, 7.f});
+                shoe.setFillColor(col2);
+                shoe.setOutlineThickness(1.5f);
+                shoe.setOutlineColor(sf::Color(30, 120, 210, a));
+                shoe.setPosition(p.x - 13.f, p.y + 11.f);
+                window.draw(shoe);
+                shoe.setPosition(p.x + 2.f, p.y + 11.f);
+                window.draw(shoe);
+                break;
+            }
+            case CreatureSpecies::BombardiroCrocodilo: {
+                // Bomber wings + green croc fuselage
+                sf::RectangleShape wings({40.f, 10.f});
+                wings.setOrigin(20.f, 5.f);
+                wings.setPosition(p);
+                wings.setFillColor(col2);
+                wings.setOutlineThickness(1.5f);
+                wings.setOutlineColor(sf::Color(60, 70, 80, a));
+                window.draw(wings);
+
+                sf::RectangleShape body({20.f, 30.f});
+                body.setOrigin(10.f, 15.f);
+                body.setPosition(p);
+                body.setFillColor(col1);
+                body.setOutlineThickness(2.f);
+                body.setOutlineColor(sf::Color(35, 85, 35, a));
+                window.draw(body);
+                break;
+            }
+            case CreatureSpecies::TungTungSahur: {
+                // Wooden drum log titan with golden rim & glowing eyes
+                sf::RectangleShape log({24.f, 38.f});
+                log.setOrigin(12.f, 19.f);
+                log.setPosition(p);
+                log.setFillColor(col1);
+                log.setOutlineThickness(2.5f);
+                log.setOutlineColor(col2);
+                window.draw(log);
+
+                sf::CircleShape eye(3.2f);
+                eye.setFillColor(sf::Color(255, 250, 220, a));
+                eye.setPosition(p.x - 7.f, p.y - 10.f);
+                window.draw(eye);
+                eye.setPosition(p.x + 2.f, p.y - 10.f);
+                window.draw(eye);
+                break;
+            }
             default:
                 break;
         }
@@ -470,6 +528,99 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         frostRing.setOutlineThickness(3.f);
         frostRing.setOutlineColor(sf::Color(140, 225, 255, 55));
         window.draw(frostRing);
+    }
+
+    // 1.5. Interactive Map Zones (Speed Pads, Ice Patches, Lava Geysers, Neon Portals!)
+    for (const auto& z : state.mapZones) {
+        if (z.type == MapZoneType::SpeedPad) {
+            sf::CircleShape pad(z.radius);
+            pad.setOrigin(z.radius, z.radius);
+            pad.setPosition(z.pos);
+            pad.setFillColor(sf::Color(45, 215, 115, 75));
+            pad.setOutlineThickness(3.f);
+            pad.setOutlineColor(sf::Color(110, 255, 165));
+            window.draw(pad);
+            drawText(window, rc, ">> BOOST >>", z.pos, 11, sf::Color(165, 255, 195), true);
+        } else if (z.type == MapZoneType::IcePatch) {
+            sf::CircleShape ice(z.radius);
+            ice.setOrigin(z.radius, z.radius);
+            ice.setPosition(z.pos);
+            ice.setFillColor(sf::Color(145, 225, 255, 58));
+            ice.setOutlineThickness(2.5f);
+            ice.setOutlineColor(sf::Color(200, 242, 255, 170));
+            window.draw(ice);
+            drawText(window, rc, "ICE DRIFT", z.pos, 11, sf::Color(200, 245, 255, 185), true, false);
+        } else if (z.type == MapZoneType::LavaGeyser) {
+            bool warning = (z.timer >= 2.5f && !z.active);
+            sf::CircleShape pit(z.radius);
+            pit.setOrigin(z.radius, z.radius);
+            pit.setPosition(z.pos);
+            if (z.active) {
+                pit.setFillColor(sf::Color(255, 95, 25, 200));
+                pit.setOutlineThickness(4.f);
+                pit.setOutlineColor(sf::Color(255, 235, 85));
+            } else if (warning) {
+                pit.setFillColor(sf::Color(255, 175, 45, 85));
+                pit.setOutlineThickness(3.f);
+                pit.setOutlineColor(sf::Color(255, 215, 65));
+            } else {
+                pit.setFillColor(sf::Color(65, 28, 22, 130));
+                pit.setOutlineThickness(2.f);
+                pit.setOutlineColor(sf::Color(135, 55, 35));
+            }
+            window.draw(pit);
+            if (z.active) drawText(window, rc, "LAVA!!", z.pos, 13, sf::Color::White, true);
+            else if (warning) drawText(window, rc, "WATCH OUT!", z.pos, 10, sf::Color(255, 235, 95), true);
+        } else if (z.type == MapZoneType::PortalA || z.type == MapZoneType::PortalB) {
+            sf::Color pCol = (z.type == MapZoneType::PortalA) ? sf::Color(75, 245, 255) : sf::Color(255, 85, 235);
+            float pulse = z.radius + std::sin(state.elapsedTime * 6.f) * 3.f;
+            sf::CircleShape ring(pulse);
+            ring.setOrigin(pulse, pulse);
+            ring.setPosition(z.pos);
+            ring.setFillColor(sf::Color(pCol.r, pCol.g, pCol.b, 55));
+            ring.setOutlineThickness(3.5f);
+            ring.setOutlineColor(pCol);
+            window.draw(ring);
+            drawText(window, rc, "WARP", z.pos, 12, sf::Color::White, true);
+        }
+    }
+
+    // 1.6. Arena Power-Ups & Mystery Brainrot Crate
+    for (const auto& pu : state.powerUps) {
+        if (!pu.active) continue;
+        sf::Color c = Config::getPowerUpColor(pu.type);
+        float bob = std::sin(state.elapsedTime * 6.f) * 4.f;
+        sf::CircleShape orb(18.f);
+        orb.setOrigin(18.f, 18.f);
+        orb.setPosition(pu.pos.x, pu.pos.y + bob);
+        orb.setFillColor(sf::Color(c.r, c.g, c.b, 200));
+        orb.setOutlineThickness(3.f);
+        orb.setOutlineColor(sf::Color::White);
+        window.draw(orb);
+        drawText(window, rc, Config::getPowerUpName(pu.type), {pu.pos.x, pu.pos.y + 26.f}, 11, c, true);
+    }
+
+    if (state.mysteryCrate.active) {
+        sf::Vector2f cp = state.mysteryCrate.pos;
+        float pulse = 26.f + std::sin(state.elapsedTime * 7.f) * 2.5f;
+        sf::CircleShape aura(pulse);
+        aura.setOrigin(pulse, pulse);
+        aura.setPosition(cp);
+        aura.setFillColor(sf::Color(255, 215, 50, 65));
+        window.draw(aura);
+
+        sf::RectangleShape chest({34.f, 28.f});
+        chest.setOrigin(17.f, 14.f);
+        chest.setPosition(cp);
+        chest.setFillColor(sf::Color(215, 155, 35));
+        chest.setOutlineThickness(3.f);
+        chest.setOutlineColor(sf::Color(255, 240, 120));
+        window.draw(chest);
+        drawText(window, rc, "?", cp, 20, sf::Color::White, true);
+        drawText(window, rc, "MYSTERY CRATE [Hold E]", {cp.x, cp.y + 26.f}, 11, sf::Color(255, 230, 85), true);
+        if (state.mysteryCrate.openProgress > 0.01f) {
+            drawProgressRing(window, cp, 30.f, state.mysteryCrate.openProgress, sf::Color(255, 230, 75));
+        }
     }
 
     // 2. Central Market Safe Zone + 5 Physical Creature Pedestals!
@@ -710,6 +861,37 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
                 drawText(window, rc, "67", pr.pos, 16, sf::Color::White, true);
                 break;
             }
+            case ProjectileType::BouncingSneaker: {
+                sf::RectangleShape snk({pr.radius * 2.1f, pr.radius * 1.3f});
+                snk.setOrigin(pr.radius * 1.05f, pr.radius * 0.65f);
+                snk.setPosition(pr.pos);
+                snk.setRotation(state.elapsedTime * 420.f);
+                snk.setFillColor(sf::Color::White);
+                snk.setOutlineThickness(2.5f);
+                snk.setOutlineColor(sf::Color(45, 185, 245));
+                window.draw(snk);
+                break;
+            }
+            case ProjectileType::MiniBomb: {
+                sf::CircleShape bomb(pr.radius);
+                bomb.setOrigin(pr.radius, pr.radius);
+                bomb.setPosition(pr.pos);
+                bomb.setFillColor(sf::Color(45, 50, 58));
+                bomb.setOutlineThickness(2.5f);
+                bomb.setOutlineColor(sf::Color(255, 120, 35));
+                window.draw(bomb);
+                break;
+            }
+            case ProjectileType::SonicWave: {
+                sf::CircleShape wave(pr.radius);
+                wave.setOrigin(pr.radius, pr.radius);
+                wave.setPosition(pr.pos);
+                wave.setFillColor(sf::Color(255, 210, 95, 35));
+                wave.setOutlineThickness(4.f);
+                wave.setOutlineColor(sf::Color(255, 225, 115, 210));
+                window.draw(wave);
+                break;
+            }
         }
     }
 
@@ -754,14 +936,33 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
             window.draw(st);
         }
 
+        // Iron Shield aura
+        if (p.ironShieldCharges > 0) {
+            sf::CircleShape ish(p.radius + 9.f);
+            ish.setOrigin(p.radius + 9.f, p.radius + 9.f);
+            ish.setPosition(p.pos);
+            ish.setFillColor(sf::Color(80, 210, 255, 45));
+            ish.setOutlineThickness(3.f);
+            ish.setOutlineColor(sf::Color(110, 235, 255));
+            window.draw(ish);
+        }
+
         sf::CircleShape body(p.radius);
         body.setOrigin(p.radius, p.radius);
         body.setPosition(p.pos);
-        body.setFillColor(p.invulnTimer > 0.f && static_cast<int>(state.elapsedTime * 18.f) % 2 == 0
-                          ? sf::Color::White : p.color);
+        sf::Color bodyCol = (p.invulnTimer > 0.f && static_cast<int>(state.elapsedTime * 18.f) % 2 == 0)
+                            ? sf::Color::White : p.color;
+        if (p.ghostCloakTimer > 0.f) bodyCol.a = 105; // Ghost Cloak stealth translucency!
+        body.setFillColor(bodyCol);
         body.setOutlineThickness(3.f);
-        body.setOutlineColor(sf::Color(20, 25, 32));
+        body.setOutlineColor(p.stealStreak >= 2 ? sf::Color(255, 165, 45) : sf::Color(20, 25, 32));
         window.draw(body);
+
+        // Leader BOUNTY crown tag!
+        if (p.id == state.bountyPlayerId) {
+            drawText(window, rc, "BOUNTY +$" + std::to_string(state.bountyReward),
+                     {p.pos.x, p.pos.y - 44.f}, 12, sf::Color(255, 220, 55), true);
+        }
 
         sf::Vector2f f = vecNormalize(p.facing);
         if (vecLength(f) < 0.01f) f = {1.f, 0.f};
@@ -995,6 +1196,19 @@ static void renderHUD(sf::RenderWindow& window, const RenderContext& rc, const G
         drawText(window, rc, std::string("INCOMING EVENT: ") + Config::getEventName(state.upcomingEvent)
                              + " in " + std::to_string(static_cast<int>(state.eventWarningTimer) + 1) + "s!",
                  {W * 0.5f, 70.f}, 17, sf::Color(255, 185, 65), true);
+    } else if (!state.players.empty()) {
+        // Live Heist Contract Pill right under the timer when no Random Event banner is up!
+        const Contract& ct = state.players[myId].activeContract;
+        sf::RectangleShape cBox({420.f, 28.f});
+        cBox.setOrigin(210.f, 0.f);
+        cBox.setPosition(W * 0.5f, 58.f);
+        cBox.setFillColor(sf::Color(22, 30, 46, 215));
+        cBox.setOutlineThickness(1.5f);
+        cBox.setOutlineColor(sf::Color(115, 240, 170));
+        window.draw(cBox);
+        drawText(window, rc, std::string("CONTRACT: ") + Config::getContractDesc(ct.type)
+                             + " (+$" + std::to_string(ct.reward) + ")",
+                 {W * 0.5f, 72.f}, 12, sf::Color(145, 255, 185), true, false);
     }
 
     // Alarm flash for local player
@@ -1237,9 +1451,9 @@ static void renderModal(sf::RenderWindow& window, const RenderContext& rc, const
         drawButton(window, rc, {310.f, 565.f, 240.f, 46.f}, "REROLL [R] ($60)", sf::Color(65, 110, 195), mouseUi, sf::Color::White, 17);
         drawButton(window, rc, {790.f, 565.f, 180.f, 46.f}, "CLOSE [B / ESC]", sf::Color(150, 55, 65), mouseUi, sf::Color::White, 17);
     } else if (state.activeModal == ActiveModal::Upgrades) {
-        drawText(window, rc, "BASE & PLAYER UPGRADE STATION", {640.f, 118.f}, 27, sf::Color(125, 205, 255), true);
-        drawText(window, rc, p.name + " Cash: " + formatMoney(p.money) + "   |   Click or [1-6]",
-                 {640.f, 150.f}, 15, sf::Color(200, 230, 255), true);
+        drawText(window, rc, "BASE & PLAYER UPGRADE STATION + FUSION LAB", {640.f, 112.f}, 24, sf::Color(125, 205, 255), true);
+        drawText(window, rc, p.name + " Cash: " + formatMoney(p.money) + "   |   Click or [1-7]",
+                 {640.f, 140.f}, 14, sf::Color(200, 230, 255), true);
 
         struct UpgRow { std::string title; std::string desc; std::string price; bool maxed; bool canBuy; sf::Color customCol; };
         int slotPurch = b.maxSlots - Config::INITIAL_SLOTS;
@@ -1279,6 +1493,9 @@ static void renderModal(sf::RenderWindow& window, const RenderContext& rc, const
             }
         }
 
+        std::string fusePreview = "Need 2 identical creatures";
+        bool canFuse = canFuseAnyCreatures(state, p.id, &fusePreview);
+
         std::vector<UpgRow> rows = {
             {"[1] Extra Creature Slot (" + std::to_string(b.maxSlots) + "/10)", "Hold more brainrots in your base!",
              slotPurch < 4 ? ("$" + std::to_string(slotCost)) : "MAX", slotPurch >= 4, p.money >= slotCost, sf::Color(45, 155, 95)},
@@ -1290,29 +1507,31 @@ static void renderModal(sf::RenderWindow& window, const RenderContext& rc, const
              b.securityLevel < 5 ? ("$" + std::to_string(secCost)) : "MAX", b.securityLevel >= 5, p.money >= secCost, sf::Color(45, 155, 95)},
             {"[5] Level Up Creature (" + bestCreatureName + ")", "+30% income & +15% fire rate!",
              hasUpgCreature ? ("$" + std::to_string(bestCreatureCost)) : "MAX", !hasUpgCreature, p.money >= bestCreatureCost, sf::Color(45, 155, 95)},
-            {"[6] Sell Weakest (" + weakestName + ")", "Free up a base slot & refund 60% value (or press [X] near creature)",
-             hasAnyCreature ? ("+$" + std::to_string(weakestRefund)) : "NONE", !hasAnyCreature, hasAnyCreature, sf::Color(185, 120, 40)}
+            {"[6] Sell Weakest (" + weakestName + ")", "Free up a base slot & refund 60% value (or [X] near creature)",
+             hasAnyCreature ? ("+$" + std::to_string(weakestRefund)) : "NONE", !hasAnyCreature, hasAnyCreature, sf::Color(185, 120, 40)},
+            {"[7] FUSE DUPLICATES (" + fusePreview + ")", "Merge 2 identical Brainrots into higher Mutation (Gold->Diamond->Rainbow->67x)!",
+             canFuse ? "FUSE FREE!" : "NEED PAIR", !canFuse, canFuse, sf::Color(165, 55, 195)}
         };
 
         for (size_t i = 0; i < rows.size(); ++i) {
-            float y = 175.f + static_cast<float>(i) * 61.f;
-            sf::RectangleShape row({700.f, 53.f});
+            float y = 162.f + static_cast<float>(i) * 56.f;
+            sf::RectangleShape row({700.f, 49.f});
             row.setPosition(290.f, y);
             row.setFillColor(sf::Color(34, 42, 60));
             row.setOutlineThickness(2.f);
-            row.setOutlineColor(i == 5 ? sf::Color(255, 195, 75) : sf::Color(95, 130, 195));
+            row.setOutlineColor(i == 6 ? sf::Color(255, 115, 245) : (i == 5 ? sf::Color(255, 195, 75) : sf::Color(95, 130, 195)));
             window.draw(row);
 
-            drawText(window, rc, rows[i].title, {308.f, y + 7.f}, 16, sf::Color::White);
-            drawText(window, rc, rows[i].desc, {308.f, y + 30.f}, 12, sf::Color(185, 210, 235));
+            drawText(window, rc, rows[i].title, {308.f, y + 6.f}, 15, sf::Color::White);
+            drawText(window, rc, rows[i].desc, {308.f, y + 27.f}, 11, sf::Color(185, 210, 235));
 
-            sf::FloatRect btn(845.f, y + 7.f, 130.f, 38.f);
+            sf::FloatRect btn(845.f, y + 6.f, 130.f, 36.f);
             sf::Color bc = rows[i].maxed ? sf::Color(70, 75, 85)
                          : (rows[i].canBuy ? rows[i].customCol : sf::Color(125, 50, 55));
-            drawButton(window, rc, btn, rows[i].price, bc, mouseUi, sf::Color::White, 15);
+            drawButton(window, rc, btn, rows[i].price, bc, mouseUi, sf::Color::White, 14);
         }
 
-        drawButton(window, rc, {540.f, 568.f, 200.f, 44.f}, "CLOSE [U / ESC]", sf::Color(150, 55, 65), mouseUi, sf::Color::White, 17);
+        drawButton(window, rc, {540.f, 570.f, 200.f, 42.f}, "CLOSE [U / ESC]", sf::Color(150, 55, 65), mouseUi, sf::Color::White, 16);
     }
 }
 
@@ -1526,8 +1745,8 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
                      i == 0 ? sf::Color(135, 255, 160) : sf::Color(220, 232, 245));
         }
 
-        sf::RectangleShape tbl({1150.f, 255.f});
-        tbl.setPosition(64.f, 322.f);
+        sf::RectangleShape tbl({1150.f, 275.f});
+        tbl.setPosition(64.f, 320.f);
         tbl.setFillColor(sf::Color(30, 36, 52, 230));
         tbl.setOutlineThickness(2.f);
         tbl.setOutlineColor(sf::Color(255, 140, 240));
@@ -1541,7 +1760,7 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
                 : (std::string(counterDef.name) + " (Stops shooting!)");
             std::string row = std::string(d.name) + " (" + Config::getRarityName(d.rarity) + ")  ->  "
                             + d.attackDesc + "   |   Countered by: " + cText;
-            drawText(window, rc, row, {84.f, 338.f + static_cast<float>(i) * 33.f}, 15, Config::getRarityColor(d.rarity));
+            drawText(window, rc, row, {84.f, 330.f + static_cast<float>(i) * 25.5f}, 13, Config::getRarityColor(d.rarity));
         }
 
         drawButton(window, rc, {515.f, 615.f, 250.f, 52.f}, "BACK TO MENU", sf::Color(165, 55, 65), mouseUi, sf::Color::White, 20);
@@ -1783,9 +2002,9 @@ void handleModalClick(GameState& state, NetworkState& net, sf::Vector2f m) {
             state.activeModal = ActiveModal::None;
         }
     } else if (state.activeModal == ActiveModal::Upgrades) {
-        for (int i = 0; i < 6; ++i) {
-            float y = 175.f + static_cast<float>(i) * 61.f;
-            if (sf::FloatRect(845.f, y + 7.f, 130.f, 38.f).contains(m)) {
+        for (int i = 0; i < 7; ++i) {
+            float y = 162.f + static_cast<float>(i) * 56.f;
+            if (sf::FloatRect(845.f, y + 6.f, 130.f, 36.f).contains(m)) {
                 if (net.isClient) {
                     if (i == 0) sendClientActionTCP(net, NetActionType::UpgradeSlots);
                     else if (i == 1) sendClientActionTCP(net, NetActionType::UpgradeSpeed);
@@ -1793,6 +2012,7 @@ void handleModalClick(GameState& state, NetworkState& net, sf::Vector2f m) {
                     else if (i == 3) sendClientActionTCP(net, NetActionType::UpgradeSecurity);
                     else if (i == 4) sendClientActionTCP(net, NetActionType::UpgradeCreature);
                     else if (i == 5) sendClientActionTCP(net, NetActionType::SellNearest, 1);
+                    else if (i == 6) sendClientActionTCP(net, NetActionType::FuseCreatures);
                 } else {
                     if (i == 0) upgradeBaseSlots(state, state.modalPlayerId);
                     else if (i == 1) upgradePlayerSpeed(state, state.modalPlayerId);
@@ -1800,11 +2020,12 @@ void handleModalClick(GameState& state, NetworkState& net, sf::Vector2f m) {
                     else if (i == 3) upgradeBaseSecurity(state, state.modalPlayerId);
                     else if (i == 4) upgradeCreatureLevel(state, state.modalPlayerId, -1);
                     else if (i == 5) sellWeakestOwnedCreature(state, state.modalPlayerId);
+                    else if (i == 6) fuseDuplicateCreatures(state, state.modalPlayerId);
                 }
                 return;
             }
         }
-        if (sf::FloatRect(540.f, 568.f, 200.f, 44.f).contains(m)) {
+        if (sf::FloatRect(540.f, 570.f, 200.f, 42.f).contains(m)) {
             queueSound(state, SoundId::UiClick);
             state.activeModal = ActiveModal::None;
         }

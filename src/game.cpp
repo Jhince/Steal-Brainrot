@@ -170,6 +170,59 @@ bool isPlayerInSafeZone(const GameState& state, sf::Vector2f pos) {
     return state.marketZone.contains(pos);
 }
 
+void assignNewContract(Player& p) {
+    int pick = randInt(0, static_cast<int>(ContractType::Count) - 1);
+    p.activeContract.type = static_cast<ContractType>(pick);
+    switch (p.activeContract.type) {
+        case ContractType::StealCreature:  p.activeContract.reward = 250; break;
+        case ContractType::BonkRival:      p.activeContract.reward = 180; break;
+        case ContractType::UseCounterFlex: p.activeContract.reward = 200; break;
+        case ContractType::BuyFromMarket:  p.activeContract.reward = 150; break;
+        case ContractType::FuseCreatures:  p.activeContract.reward = 350; break;
+        case ContractType::OpenCrate:      p.activeContract.reward = 220; break;
+        default:                           p.activeContract.reward = 200; break;
+    }
+}
+
+void checkContractCompletion(GameState& state, int playerId, ContractType completedType) {
+    if (playerId < 0 || playerId >= static_cast<int>(state.players.size())) return;
+    Player& p = state.players[playerId];
+    if (p.activeContract.type != completedType) return;
+
+    int rew = p.activeContract.reward;
+    p.money += rew;
+    p.totalEarned += rew;
+    spawnParticles(state, p.pos, sf::Color(255, 225, 65), 20, 150.f, 6.f);
+    spawnFloatingText(state, p.pos + sf::Vector2f(0.f, -34.f),
+                      "CONTRACT COMPLETE! +$" + std::to_string(rew), sf::Color(115, 255, 160), 19);
+    if (!p.isBot && p.id == state.localPlayerId) {
+        queueSound(state, SoundId::StealSuccess);
+        pushToast(state, "CONTRACT COMPLETE! Earned +$" + std::to_string(rew) + "!", sf::Color(120, 255, 165));
+    }
+
+    ContractType prev = p.activeContract.type;
+    for (int tries = 0; tries < 5 && p.activeContract.type == prev; ++tries) {
+        assignNewContract(p);
+    }
+}
+
+void claimBountyIfTarget(GameState& state, int hunterId, int victimId) {
+    if (state.bountyPlayerId < 0 || victimId != state.bountyPlayerId || hunterId == victimId) return;
+    if (hunterId < 0 || hunterId >= static_cast<int>(state.players.size())) return;
+
+    Player& hunter = state.players[hunterId];
+    int rew = state.bountyReward;
+    hunter.money += rew;
+    hunter.totalEarned += rew;
+    state.bountyPlayerId = -1;
+
+    spawnParticles(state, hunter.pos, sf::Color(255, 215, 50), 26, 175.f, 7.f);
+    spawnFloatingText(state, hunter.pos + sf::Vector2f(0.f, -38.f),
+                      "BOUNTY CLAIMED +$" + std::to_string(rew) + "!", sf::Color(255, 220, 65), 21);
+    queueSound(state, SoundId::Coin);
+    pushToast(state, hunter.name + " claimed the $" + std::to_string(rew) + " LEADER BOUNTY!", sf::Color(255, 215, 65));
+}
+
 void initGame(GameState& state) {
     state.screen = GameScreen::MainMenu;
     state.settings.mode = GameMode::SoloVsBots;
@@ -308,6 +361,235 @@ static void generateMapObstacles(GameState& state) {
     }
 }
 
+static void generateMapZones(GameState& state) {
+    state.mapZones.clear();
+    const float W = state.worldWidth;
+    const float H = state.worldHeight;
+    const float cx = W * 0.5f;
+    const float cy = H * 0.5f;
+
+    switch (state.settings.mapId) {
+        case MapId::ClassicArena:
+            // 2 Speed Boost Pads on the left & right highways!
+            state.mapZones.push_back({MapZoneType::SpeedPad, {160.f, cy}, 40.f, 0.f, true});
+            state.mapZones.push_back({MapZoneType::SpeedPad, {W - 160.f, cy}, 40.f, 0.f, true});
+            break;
+        case MapId::FrostFortress:
+            // 2 Slippery Ice Drift Patches flanking the center!
+            state.mapZones.push_back({MapZoneType::IcePatch, {cx - 350.f, cy}, 78.f, 0.f, true});
+            state.mapZones.push_back({MapZoneType::IcePatch, {cx + 350.f, cy}, 78.f, 0.f, true});
+            break;
+        case MapId::VolcanoVault:
+            // 4 Pulsating Lava Geysers (warn then erupt!)
+            state.mapZones.push_back({MapZoneType::LavaGeyser, {cx - 210.f, cy - 160.f}, 44.f, 0.f, false});
+            state.mapZones.push_back({MapZoneType::LavaGeyser, {cx + 210.f, cy - 160.f}, 44.f, 3.f, false});
+            state.mapZones.push_back({MapZoneType::LavaGeyser, {cx - 210.f, cy + 160.f}, 44.f, 3.f, false});
+            state.mapZones.push_back({MapZoneType::LavaGeyser, {cx + 210.f, cy + 160.f}, 44.f, 0.f, false});
+            break;
+        case MapId::NeonGrid67:
+            // Paired Neon Teleport Portals on left & right sides!
+            state.mapZones.push_back({MapZoneType::PortalA, {130.f, cy}, 38.f, 0.f, true});
+            state.mapZones.push_back({MapZoneType::PortalB, {W - 130.f, cy}, 38.f, 0.f, true});
+            break;
+        default:
+            break;
+    }
+}
+
+static sf::Vector2f pickOpenArenaSpot(const GameState& state) {
+    for (int tries = 0; tries < 25; ++tries) {
+        sf::Vector2f pt(randFloat(140.f, state.worldWidth - 140.f),
+                        randFloat(380.f, state.worldHeight - 380.f));
+        if (state.marketZone.contains(pt)) continue;
+        bool bad = false;
+        for (const auto& obs : state.obstacles) {
+            sf::FloatRect pad(obs.left - 28.f, obs.top - 28.f, obs.width + 56.f, obs.height + 56.f);
+            if (pad.contains(pt)) { bad = true; break; }
+        }
+        if (!bad) return pt;
+    }
+    return {state.worldWidth * 0.5f, state.worldHeight * 0.5f - 160.f};
+}
+
+static void updateMapZonesAndDrops(GameState& state, float dt, const std::vector<bool>& stealHeld) {
+    // 1. Interactive Map Zones
+    sf::Vector2f portalAPos{0.f, 0.f}, portalBPos{0.f, 0.f};
+    bool hasPortals = false;
+    for (const auto& z : state.mapZones) {
+        if (z.type == MapZoneType::PortalA) { portalAPos = z.pos; hasPortals = true; }
+        if (z.type == MapZoneType::PortalB) { portalBPos = z.pos; }
+    }
+
+    for (auto& z : state.mapZones) {
+        if (z.type == MapZoneType::LavaGeyser) {
+            z.timer = std::fmod(z.timer + dt, 6.0f);
+            z.active = (z.timer >= 4.0f); // 0..2.5 calm, 2.5..4.0 warning, 4.0..6.0 ERUPTING!
+            if (z.active) {
+                for (auto& p : state.players) {
+                    if (p.respawnTimer > 0.f || p.dashTimer > 0.f || p.invulnTimer > 0.f) continue;
+                    if (vecDist(p.pos, z.pos) <= z.radius + p.radius * 0.6f) {
+                        p.hp = std::max(1, p.hp - 15);
+                        p.invulnTimer = 0.6f;
+                        sf::Vector2f push = vecNormalize(p.pos - z.pos);
+                        if (vecLength(push) < 0.01f) push = {1.f, 0.f};
+                        p.pos += push * 45.f;
+                        resolvePlayerCollisions(state, p);
+                        spawnParticles(state, p.pos, sf::Color(255, 110, 35), 14, 150.f, 6.f);
+                        spawnFloatingText(state, p.pos, "LAVA BURN!", sf::Color(255, 115, 45), 17);
+                        if (!p.isBot) queueSound(state, SoundId::Hit);
+                    }
+                }
+            }
+        } else if (z.type == MapZoneType::SpeedPad) {
+            for (auto& p : state.players) {
+                if (p.respawnTimer > 0.f) continue;
+                if (vecDist(p.pos, z.pos) <= z.radius) {
+                    if (p.speedPadTimer < 0.5f) {
+                        spawnParticles(state, z.pos, sf::Color(90, 255, 145), 10, 120.f);
+                        spawnFloatingText(state, p.pos, "SPEED BOOST!", sf::Color(110, 255, 160), 15);
+                        if (!p.isBot) queueSound(state, SoundId::Dash);
+                    }
+                    p.speedPadTimer = 2.5f;
+                }
+            }
+        } else if (hasPortals && (z.type == MapZoneType::PortalA || z.type == MapZoneType::PortalB)) {
+            for (auto& p : state.players) {
+                if (p.respawnTimer > 0.f || p.portalCooldown > 0.f) continue;
+                if (vecDist(p.pos, z.pos) <= z.radius - 4.f) {
+                    sf::Vector2f dest = (z.type == MapZoneType::PortalA) ? portalBPos : portalAPos;
+                    p.pos = dest;
+                    p.portalCooldown = 3.2f;
+                    spawnParticles(state, z.pos, sf::Color(80, 240, 255), 16, 150.f, 6.f);
+                    spawnParticles(state, dest, sf::Color(255, 85, 235), 18, 150.f, 6.f);
+                    spawnFloatingText(state, dest, "WARPED!", sf::Color(120, 245, 255), 18);
+                    if (!p.isBot) queueSound(state, SoundId::Flex);
+                }
+            }
+        }
+    }
+
+    // 2. Arena Power-Ups spawning & pickup
+    state.powerUpSpawnTimer -= dt;
+    if (state.powerUpSpawnTimer <= 0.f && state.powerUps.size() < 2) {
+        state.powerUpSpawnTimer = 15.f;
+        ArenaPowerUp pu;
+        pu.type = static_cast<PowerUpType>(randInt(0, static_cast<int>(PowerUpType::Count) - 1));
+        pu.pos = pickOpenArenaSpot(state);
+        pu.lifetime = 22.f;
+        pu.active = true;
+        state.powerUps.push_back(pu);
+    }
+
+    for (auto& pu : state.powerUps) {
+        pu.lifetime -= dt;
+        if (pu.lifetime <= 0.f) { pu.active = false; continue; }
+        for (auto& p : state.players) {
+            if (p.respawnTimer > 0.f) continue;
+            if (vecDist(p.pos, pu.pos) <= p.radius + 22.f) {
+                pu.active = false;
+                switch (pu.type) {
+                    case PowerUpType::SigmaSpeed: p.sigmaSpeedTimer = 8.f; break;
+                    case PowerUpType::GhostCloak: p.ghostCloakTimer = 6.5f; break;
+                    case PowerUpType::IronShield: p.ironShieldCharges = 2; p.ironShieldTimer = 9.f; break;
+                    case PowerUpType::CashMagnet: p.cashMagnetTimer = 10.f; break;
+                    case PowerUpType::MegaBonk:   p.megaBonkTimer = 10.f; break;
+                    default: break;
+                }
+                sf::Color c = Config::getPowerUpColor(pu.type);
+                spawnParticles(state, pu.pos, c, 20, 160.f, 6.f);
+                spawnFloatingText(state, p.pos, std::string(Config::getPowerUpName(pu.type)) + "!", c, 19);
+                if (!p.isBot) {
+                    queueSound(state, SoundId::Buy);
+                    pushToast(state, std::string("Power-Up: ") + Config::getPowerUpName(pu.type) + " activated!", c);
+                }
+                break;
+            }
+        }
+    }
+    state.powerUps.erase(
+        std::remove_if(state.powerUps.begin(), state.powerUps.end(),
+                       [](const ArenaPowerUp& a) { return !a.active; }),
+        state.powerUps.end());
+
+    // 3. Mystery Brainrot Crate
+    MysteryCrate& cr = state.mysteryCrate;
+    if (!cr.active) {
+        cr.spawnTimer -= dt;
+        if (cr.spawnTimer <= 0.f) {
+            cr.active = true;
+            cr.pos = pickOpenArenaSpot(state);
+            cr.openerPlayerId = -1;
+            cr.openProgress = 0.f;
+            spawnParticles(state, cr.pos, sf::Color(255, 220, 65), 24, 150.f, 6.f);
+            pushToast(state, "MYSTERY BRAINROT CRATE dropped in the arena! Hold [E] to open!", sf::Color(255, 220, 75));
+            queueSound(state, SoundId::EventStart);
+        }
+    } else {
+        bool beingOpened = false;
+        for (size_t i = 0; i < state.players.size(); ++i) {
+            Player& p = state.players[i];
+            bool holdE = (i < stealHeld.size()) && stealHeld[i];
+            if (!holdE || p.respawnTimer > 0.f) continue;
+            if (vecDist(p.pos, cr.pos) <= 72.f) {
+                beingOpened = true;
+                cr.openerPlayerId = p.id;
+                cr.openProgress += dt / 1.2f;
+                if (cr.openProgress >= 1.f) {
+                    cr.active = false;
+                    cr.spawnTimer = 48.f;
+                    int roll = randInt(0, 2);
+                    if (roll == 0 && findFreeBaseSlot(state, p.id) >= 0) {
+                        CreatureSpecies sp = (randInt(0, 1) == 0) ? CreatureSpecies::TralaleroTralala : CreatureSpecies::BombardiroCrocodilo;
+                        spawnCreatureInBase(state, p.id, sp, Mutation::Golden);
+                        spawnFloatingText(state, cr.pos, "CRATE: GOLDEN BRAINROT!", sf::Color(255, 225, 70), 21);
+                        pushToast(state, p.name + " opened Mystery Crate and won a GOLDEN Brainrot!", sf::Color(255, 225, 75));
+                    } else if (roll == 1) {
+                        p.money += 350.0;
+                        p.totalEarned += 350.0;
+                        spawnFloatingText(state, cr.pos, "CRATE: +$350 JACKPOT!", sf::Color(115, 255, 145), 21);
+                        pushToast(state, p.name + " opened Mystery Crate: +$350 JACKPOT!", sf::Color(115, 255, 145));
+                    } else {
+                        for (auto& other : state.players) {
+                            if (other.id != p.id) {
+                                other.slipTimer = 2.0f;
+                                other.slipVel = {randFloat(-240.f, 240.f), randFloat(-240.f, 240.f)};
+                            }
+                        }
+                        spawnFloatingText(state, cr.pos, "CRATE: BANANA CURSE!!", sf::Color(255, 235, 65), 21);
+                        pushToast(state, p.name + " unleashed the BANANA CURSE on all rivals!", sf::Color(255, 235, 65));
+                    }
+                    spawnParticles(state, cr.pos, sf::Color(255, 220, 70), 30, 190.f, 7.f);
+                    queueSound(state, SoundId::StealSuccess);
+                    checkContractCompletion(state, p.id, ContractType::OpenCrate);
+                }
+                break;
+            }
+        }
+        if (!beingOpened) {
+            cr.openerPlayerId = -1;
+            cr.openProgress = std::max(0.f, cr.openProgress - dt * 0.6f);
+        }
+    }
+
+    // 4. Leader Bounty tracking
+    if (state.bountyPlayerId < 0 && state.elapsedTime > 25.f) {
+        int leaderId = -1;
+        double bestInc = 55.0;
+        for (const auto& p : state.players) {
+            double inc = getPlayerIncomePerSec(state, p.id);
+            if (inc > bestInc) {
+                bestInc = inc;
+                leaderId = p.id;
+            }
+        }
+        if (leaderId >= 0) {
+            state.bountyPlayerId = leaderId;
+            state.bountyReward = 250;
+            pushToast(state, "BOUNTY ON LEADER: " + state.players[leaderId].name + " (+$250 for BONK or Steal!)", sf::Color(255, 200, 65));
+        }
+    }
+}
+
 void startNewMatch(GameState& state) {
     state.screen = GameScreen::Playing;
     state.activeModal = ActiveModal::None;
@@ -328,6 +610,13 @@ void startNewMatch(GameState& state) {
     state.toasts.clear();
     state.scoreboard.clear();
     state.soundQueue.clear();
+    state.mapZones.clear();
+    state.powerUps.clear();
+    state.powerUpSpawnTimer = 10.f;
+    state.mysteryCrate = MysteryCrate{};
+    state.mysteryCrate.spawnTimer = 28.f;
+    state.bountyPlayerId = -1;
+    state.bountyReward = 250;
 
     state.activeEvent = RandomEventType::None;
     state.upcomingEvent = RandomEventType::None;
@@ -450,11 +739,13 @@ void startNewMatch(GameState& state) {
         p.botArchetype = static_cast<BotArchetype>(i % 4);
         p.botOrbitSign = (i % 2 == 0) ? 1.f : -1.f;
         p.botDecisionTimer = randFloat(0.2f, 0.7f);
+        assignNewContract(p);
         state.players.push_back(p);
     }
 
-    // Generate themed map obstacles and build A* Navigation Grid for bots
+    // Generate themed map obstacles, interactive map zones, and A* Navigation Grid
     generateMapObstacles(state);
+    generateMapZones(state);
     buildNavGrid(state);
 
     // Give each player 2 starter creatures so income & stealing begin immediately!
@@ -530,6 +821,7 @@ void updateGame(GameState& state, float dt,
     updateProjectiles(state, dt);
     updateStealing(state, dt, allStealHeld);
     updateRandomEvents(state, dt);
+    updateMapZonesAndDrops(state, dt, allStealHeld);
 
     // Update particles
     for (auto& pt : state.particles) {
