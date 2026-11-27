@@ -1,11 +1,13 @@
 #pragma once
 
 #include "network.h"
+#include "textures.h"
 #include "types.h"
 
 struct RenderContext {
     sf::Font font;
     bool fontLoaded = false;
+    TextureBank textures;
     sf::View worldView;
     sf::View uiView;
 };

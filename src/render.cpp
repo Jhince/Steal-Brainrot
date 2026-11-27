@@ -155,42 +155,116 @@ namespace {
         drawText(window, rc, label, labelPos, 12, color, true);
     }
 
+    void drawGlow(sf::RenderWindow& window, const RenderContext& rc, sf::Vector2f pos,
+                  float radius, sf::Color color) {
+        sf::Sprite spr(rc.textures.glowTex);
+        sf::Vector2u sz = rc.textures.glowTex.getSize();
+        if (sz.x == 0) return;
+        spr.setOrigin(static_cast<float>(sz.x) * 0.5f, static_cast<float>(sz.y) * 0.5f);
+        spr.setPosition(pos);
+        float s = (radius * 2.f) / static_cast<float>(sz.x);
+        spr.setScale(s, s);
+        spr.setColor(color);
+        window.draw(spr, sf::RenderStates(sf::BlendAdd));
+    }
+
+    void drawShadow(sf::RenderWindow& window, const RenderContext& rc, sf::Vector2f pos,
+                    float rx, float ry, float alphaScale = 1.f) {
+        sf::Sprite spr(rc.textures.shadowTex);
+        sf::Vector2u sz = rc.textures.shadowTex.getSize();
+        if (sz.x == 0) return;
+        spr.setOrigin(static_cast<float>(sz.x) * 0.5f, static_cast<float>(sz.y) * 0.5f);
+        spr.setPosition(pos);
+        spr.setScale((rx * 2.f) / static_cast<float>(sz.x), (ry * 2.f) / static_cast<float>(sz.y));
+        spr.setColor(sf::Color(255, 255, 255, static_cast<sf::Uint8>(220.f * alphaScale)));
+        window.draw(spr);
+    }
+
     void drawCreatureVisual(sf::RenderWindow& window, const RenderContext& rc,
                             CreatureSpecies species, Mutation mutation, int level,
                             sf::Vector2f pos, float animPhase, bool distracted,
-                            float elapsedTime, float alphaScale = 1.f) {
+                            float elapsedTime, float alphaScale = 1.f, float recoilTimer = 0.f) {
         const CreatureDef& def = Config::getCreatureDef(species);
-        float bobY = std::sin(animPhase) * (distracted ? 7.f : 3.5f);
-        float danceX = distracted ? std::cos(animPhase * 1.4f) * 5.f : 0.f;
+        float bobSin = std::sin(animPhase);
+        float bobY = bobSin * (distracted ? 7.f : 3.5f);
+        float danceX = distracted ? std::cos(animPhase * 1.4f) * 5.5f : 0.f;
         sf::Vector2f p = pos + sf::Vector2f(danceX, bobY);
         sf::Uint8 a = static_cast<sf::Uint8>(255.f * alphaScale);
 
+        // Soft additive glow for mutations & Legendary species!
         if (mutation != Mutation::None) {
-            sf::Color haloCol(255, 215, 50, static_cast<sf::Uint8>(170 * alphaScale));
-            if (mutation == Mutation::Diamond) haloCol = sf::Color(80, 235, 255, static_cast<sf::Uint8>(190 * alphaScale));
+            sf::Color haloCol(255, 215, 50, static_cast<sf::Uint8>(175 * alphaScale));
+            if (mutation == Mutation::Diamond) haloCol = sf::Color(80, 235, 255, static_cast<sf::Uint8>(195 * alphaScale));
             else if (mutation == Mutation::Rainbow) {
                 haloCol = hsvToRgb(std::fmod(elapsedTime * 160.f, 360.f), 0.9f, 1.f);
-                haloCol.a = static_cast<sf::Uint8>(210 * alphaScale);
+                haloCol.a = static_cast<sf::Uint8>(215 * alphaScale);
             } else if (mutation == Mutation::Mutation67) {
-                haloCol = sf::Color(255, 65, 225, static_cast<sf::Uint8>(230 * alphaScale));
+                haloCol = sf::Color(255, 65, 225, static_cast<sf::Uint8>(235 * alphaScale));
             }
-            float pulse = 23.f + std::sin(elapsedTime * 7.f) * 3.f;
+            float pulse = 26.f + std::sin(elapsedTime * 7.f) * 3.5f;
+            drawGlow(window, rc, p, pulse * 1.65f, sf::Color(haloCol.r, haloCol.g, haloCol.b, static_cast<sf::Uint8>(145 * alphaScale)));
             sf::CircleShape halo(pulse);
             halo.setOrigin(pulse, pulse);
             halo.setPosition(p);
-            halo.setFillColor(sf::Color(haloCol.r, haloCol.g, haloCol.b, static_cast<sf::Uint8>(55 * alphaScale)));
-            halo.setOutlineThickness(3.f);
+            halo.setFillColor(sf::Color(haloCol.r, haloCol.g, haloCol.b, static_cast<sf::Uint8>(40 * alphaScale)));
+            halo.setOutlineThickness(2.5f);
             halo.setOutlineColor(haloCol);
             window.draw(halo);
+        } else if (def.rarity == Rarity::Legendary) {
+            drawGlow(window, rc, p, 44.f, sf::Color(255, 200, 65, static_cast<sf::Uint8>(110 * alphaScale)));
         }
 
-        sf::CircleShape shadow(16.f);
-        shadow.setScale(1.f, 0.45f);
-        shadow.setOrigin(16.f, 16.f);
-        shadow.setPosition(pos.x, pos.y + 17.f);
-        shadow.setFillColor(sf::Color(0, 0, 0, static_cast<sf::Uint8>(90 * alphaScale)));
-        window.draw(shadow);
+        // Soft elliptical ground contact shadow
+        drawShadow(window, rc, {pos.x, pos.y + 20.f}, 21.f, 9.f, alphaScale);
 
+        // Primary path: High-res transparent cartoon PNG Sprite with Squash & Stretch + Recoil + Dance Wobble!
+        size_t spIdx = static_cast<size_t>(species);
+        if (spIdx < rc.textures.hasCreatureTex.size() && rc.textures.hasCreatureTex[spIdx]) {
+            const sf::Texture& tex = rc.textures.creatureTex[spIdx];
+            sf::Sprite spr(tex);
+            sf::Vector2u sz = tex.getSize();
+            spr.setOrigin(static_cast<float>(sz.x) * 0.5f, static_cast<float>(sz.y) * 0.5f);
+            spr.setPosition(p);
+
+            float targetPx = (def.rarity == Rarity::Legendary) ? 64.f : 56.f;
+            float baseScale = targetPx / static_cast<float>(std::max(1u, sz.x));
+
+            // Squash & stretch on bobbing + crisp punch on shoot recoil
+            float squash = 1.f + bobSin * (distracted ? 0.09f : 0.045f);
+            float recoilKick = (recoilTimer > 0.f) ? (recoilTimer / 0.16f) * 0.22f : 0.f;
+            float sx = baseScale * (1.f / squash + recoilKick);
+            float sy = baseScale * (squash - recoilKick * 0.65f);
+            spr.setScale(sx, sy);
+
+            float rot = distracted ? (std::sin(animPhase * 1.6f) * 16.f)
+                                   : (recoilTimer > 0.f ? -10.f * (recoilTimer / 0.16f) : std::sin(animPhase * 0.5f) * 2.5f);
+            spr.setRotation(rot);
+
+            // Subtle mutation tint shimmer
+            sf::Color tint(255, 255, 255, a);
+            if (mutation == Mutation::Golden) tint = sf::Color(255, 238, 175, a);
+            else if (mutation == Mutation::Diamond) tint = sf::Color(195, 245, 255, a);
+            else if (mutation == Mutation::Rainbow) {
+                sf::Color rcCol = hsvToRgb(std::fmod(elapsedTime * 150.f, 360.f), 0.38f, 1.f);
+                tint = sf::Color(rcCol.r, rcCol.g, rcCol.b, a);
+            } else if (mutation == Mutation::Mutation67) {
+                tint = sf::Color(255, 210, 245, a);
+            }
+            spr.setColor(tint);
+            window.draw(spr);
+
+            if (level > 1 && alphaScale > 0.8f) {
+                std::string stars(static_cast<size_t>(level), '*');
+                drawText(window, rc, stars, {p.x, p.y - 31.f}, 14, sf::Color(255, 230, 65), true);
+            }
+            if (distracted && alphaScale > 0.8f) {
+                const char* tag = (species == CreatureSpecies::The67God) ? "DANCING!" : "DISTRACTED!";
+                drawText(window, rc, tag, {p.x, p.y - 40.f}, 12, sf::Color(255, 130, 255), true);
+            }
+            return;
+        }
+
+        // Vector Fallback (used only if a PNG file is missing)
         sf::Color col1 = def.primaryColor; col1.a = a;
         sf::Color col2 = def.accentColor; col2.a = a;
 
@@ -452,6 +526,8 @@ bool initRenderer(RenderContext& rc) {
     if (!rc.fontLoaded) rc.fontLoaded = rc.font.loadFromFile("C:/Windows/Fonts/arialbd.ttf");
     if (!rc.fontLoaded) rc.fontLoaded = rc.font.loadFromFile("C:/Windows/Fonts/arial.ttf");
 
+    initTextureBank(rc.textures);
+
     rc.uiView = sf::View(sf::FloatRect(0.f, 0.f, static_cast<float>(Config::WINDOW_WIDTH),
                                        static_cast<float>(Config::WINDOW_HEIGHT)));
     rc.worldView = rc.uiView;
@@ -487,21 +563,28 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
 
     const MapDef& mapDef = Config::getMapDef(state.settings.mapId);
 
-    // 1. Map-themed arena floor + grid + atmospheric details
-    sf::RectangleShape bg({state.worldWidth, state.worldHeight});
-    bg.setFillColor(mapDef.floorColor);
-    window.draw(bg);
+    // 1. Map-themed Seamless Tiled Floor Texture + subtle grid/atmosphere
+    size_t mapIdx = static_cast<size_t>(state.settings.mapId);
+    if (mapIdx < rc.textures.hasFloorTex.size() && rc.textures.hasFloorTex[mapIdx]) {
+        sf::Sprite floorSpr(rc.textures.floorTex[mapIdx]);
+        floorSpr.setTextureRect(sf::IntRect(0, 0, static_cast<int>(state.worldWidth), static_cast<int>(state.worldHeight)));
+        window.draw(floorSpr);
+    } else {
+        sf::RectangleShape bg({state.worldWidth, state.worldHeight});
+        bg.setFillColor(mapDef.floorColor);
+        window.draw(bg);
 
-    sf::VertexArray grid(sf::Lines);
-    for (float x = 0.f; x <= state.worldWidth; x += 80.f) {
-        grid.append({{x, 0.f}, mapDef.gridColor});
-        grid.append({{x, state.worldHeight}, mapDef.gridColor});
+        sf::VertexArray grid(sf::Lines);
+        for (float x = 0.f; x <= state.worldWidth; x += 80.f) {
+            grid.append({{x, 0.f}, mapDef.gridColor});
+            grid.append({{x, state.worldHeight}, mapDef.gridColor});
+        }
+        for (float y = 0.f; y <= state.worldHeight; y += 80.f) {
+            grid.append({{0.f, y}, mapDef.gridColor});
+            grid.append({{state.worldWidth, y}, mapDef.gridColor});
+        }
+        window.draw(grid);
     }
-    for (float y = 0.f; y <= state.worldHeight; y += 80.f) {
-        grid.append({{0.f, y}, mapDef.gridColor});
-        grid.append({{state.worldWidth, y}, mapDef.gridColor});
-    }
-    window.draw(grid);
 
     // Extra visual flavor per map theme
     if (state.settings.mapId == MapId::VolcanoVault) {
@@ -530,9 +613,10 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         window.draw(frostRing);
     }
 
-    // 1.5. Interactive Map Zones (Speed Pads, Ice Patches, Lava Geysers, Neon Portals!)
+    // 1.5. Interactive Map Zones with Additive Glows!
     for (const auto& z : state.mapZones) {
         if (z.type == MapZoneType::SpeedPad) {
+            drawGlow(window, rc, z.pos, z.radius * 1.6f, sf::Color(70, 255, 145, 110));
             sf::CircleShape pad(z.radius);
             pad.setOrigin(z.radius, z.radius);
             pad.setPosition(z.pos);
@@ -542,6 +626,7 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
             window.draw(pad);
             drawText(window, rc, ">> BOOST >>", z.pos, 11, sf::Color(165, 255, 195), true);
         } else if (z.type == MapZoneType::IcePatch) {
+            drawGlow(window, rc, z.pos, z.radius * 1.25f, sf::Color(120, 220, 255, 70));
             sf::CircleShape ice(z.radius);
             ice.setOrigin(z.radius, z.radius);
             ice.setPosition(z.pos);
@@ -552,6 +637,8 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
             drawText(window, rc, "ICE DRIFT", z.pos, 11, sf::Color(200, 245, 255, 185), true, false);
         } else if (z.type == MapZoneType::LavaGeyser) {
             bool warning = (z.timer >= 2.5f && !z.active);
+            if (z.active) drawGlow(window, rc, z.pos, z.radius * 2.1f, sf::Color(255, 110, 30, 175));
+            else if (warning) drawGlow(window, rc, z.pos, z.radius * 1.5f, sf::Color(255, 195, 45, 100));
             sf::CircleShape pit(z.radius);
             pit.setOrigin(z.radius, z.radius);
             pit.setPosition(z.pos);
@@ -574,6 +661,7 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         } else if (z.type == MapZoneType::PortalA || z.type == MapZoneType::PortalB) {
             sf::Color pCol = (z.type == MapZoneType::PortalA) ? sf::Color(75, 245, 255) : sf::Color(255, 85, 235);
             float pulse = z.radius + std::sin(state.elapsedTime * 6.f) * 3.f;
+            drawGlow(window, rc, z.pos, pulse * 1.85f, sf::Color(pCol.r, pCol.g, pCol.b, 145));
             sf::CircleShape ring(pulse);
             ring.setOrigin(pulse, pulse);
             ring.setPosition(z.pos);
@@ -585,15 +673,16 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         }
     }
 
-    // 1.6. Arena Power-Ups & Mystery Brainrot Crate
+    // 1.6. Arena Power-Ups & Mystery Brainrot Crate with Additive Glows
     for (const auto& pu : state.powerUps) {
         if (!pu.active) continue;
         sf::Color c = Config::getPowerUpColor(pu.type);
         float bob = std::sin(state.elapsedTime * 6.f) * 4.f;
+        drawGlow(window, rc, {pu.pos.x, pu.pos.y + bob}, 42.f, sf::Color(c.r, c.g, c.b, 150));
         sf::CircleShape orb(18.f);
         orb.setOrigin(18.f, 18.f);
         orb.setPosition(pu.pos.x, pu.pos.y + bob);
-        orb.setFillColor(sf::Color(c.r, c.g, c.b, 200));
+        orb.setFillColor(sf::Color(c.r, c.g, c.b, 215));
         orb.setOutlineThickness(3.f);
         orb.setOutlineColor(sf::Color::White);
         window.draw(orb);
@@ -603,11 +692,8 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
     if (state.mysteryCrate.active) {
         sf::Vector2f cp = state.mysteryCrate.pos;
         float pulse = 26.f + std::sin(state.elapsedTime * 7.f) * 2.5f;
-        sf::CircleShape aura(pulse);
-        aura.setOrigin(pulse, pulse);
-        aura.setPosition(cp);
-        aura.setFillColor(sf::Color(255, 215, 50, 65));
-        window.draw(aura);
+        drawGlow(window, rc, cp, pulse * 2.2f, sf::Color(255, 215, 55, 165));
+        drawShadow(window, rc, {cp.x, cp.y + 16.f}, 24.f, 9.f, 1.f);
 
         sf::RectangleShape chest({34.f, 28.f});
         chest.setOrigin(17.f, 14.f);
@@ -692,7 +778,10 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
             }
         }
 
-        // Vault Pad
+        // Vault Pad with warm golden glow
+        if (b.storedMoney >= 10.f) {
+            drawGlow(window, rc, b.vaultPos, 46.f, sf::Color(255, 215, 65, 120));
+        }
         sf::CircleShape vault(28.f);
         vault.setOrigin(28.f, 28.f);
         vault.setPosition(b.vaultPos);
@@ -729,14 +818,34 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         }
     }
 
-    // 4. Map-themed Obstacles & Base Walls
+    // 4. 2.5D Shaded Obstacles & Base Walls (Drop Shadow + Top Bevel + Front Depth Face!)
     for (const auto& obs : state.obstacles) {
+        // Drop shadow
+        sf::RectangleShape sh({obs.width, obs.height});
+        sh.setPosition(obs.left + 5.f, obs.top + 7.f);
+        sh.setFillColor(sf::Color(0, 0, 0, 95));
+        window.draw(sh);
+
+        // Main wall body
         sf::RectangleShape r({obs.width, obs.height});
         r.setPosition(obs.left, obs.top);
         r.setFillColor(mapDef.wallFill);
         r.setOutlineThickness(2.f);
         r.setOutlineColor(mapDef.wallOutline);
         window.draw(r);
+
+        // Bright top highlight bevel
+        float bevH = std::min(6.f, obs.height * 0.35f);
+        sf::RectangleShape topBev({std::max(0.f, obs.width - 4.f), bevH});
+        topBev.setPosition(obs.left + 2.f, obs.top + 2.f);
+        topBev.setFillColor(brighten(mapDef.wallFill, 32));
+        window.draw(topBev);
+
+        // Darker front/bottom 2.5D face
+        sf::RectangleShape botFace({std::max(0.f, obs.width - 4.f), bevH});
+        botFace.setPosition(obs.left + 2.f, obs.top + obs.height - bevH - 2.f);
+        botFace.setFillColor(brighten(mapDef.wallFill, -28));
+        window.draw(botFace);
     }
 
     // 5. Active Flex Holograms
@@ -762,9 +871,9 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
     for (const auto& c : state.creatures) {
         if (c.isBeingCarried) continue;
         drawCreatureVisual(window, rc, c.species, c.mutation, c.level, c.pos,
-                           c.animPhase, c.distractedTimer > 0.f, state.elapsedTime);
+                           c.animPhase, c.distractedTimer > 0.f, state.elapsedTime, 1.f, c.recoilTimer);
         const CreatureDef& def = Config::getCreatureDef(c.species);
-        drawText(window, rc, def.shortName, {c.pos.x, c.pos.y + 23.f}, 11, Config::getRarityColor(def.rarity), true);
+        drawText(window, rc, def.shortName, {c.pos.x, c.pos.y + 28.f}, 11, Config::getRarityColor(def.rarity), true);
 
         if (localP) {
             float d = vecDist(localP->pos, c.pos);
@@ -895,9 +1004,24 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         }
     }
 
-    // 8. Players + Bonk shockwaves
+    // 7.5. Dash Afterimage Silhouettes
+    for (const auto& dg : state.dashGhosts) {
+        float ratio = std::clamp(dg.life / dg.maxLife, 0.f, 1.f);
+        sf::CircleShape gh(dg.radius * (0.85f + 0.15f * ratio));
+        gh.setOrigin(gh.getRadius(), gh.getRadius());
+        gh.setPosition(dg.pos);
+        sf::Color col = dg.color;
+        col.a = static_cast<sf::Uint8>(125.f * ratio);
+        gh.setFillColor(col);
+        window.draw(gh);
+    }
+
+    // 8. Players + Bonk shockwaves + Directional Hands + Soft Shadows
     for (const auto& p : state.players) {
         if (p.respawnTimer > 0.f) continue;
+
+        // Soft ground contact shadow
+        drawShadow(window, rc, {p.pos.x, p.pos.y + 18.f}, 21.f, 9.f, p.ghostCloakTimer > 0.f ? 0.35f : 1.f);
 
         // Bonk shockwave ring
         if (p.bonkAnimTimer > 0.f) {
@@ -967,13 +1091,37 @@ static void renderWorld(sf::RenderWindow& window, RenderContext& rc, const GameS
         sf::Vector2f f = vecNormalize(p.facing);
         if (vecLength(f) < 0.01f) f = {1.f, 0.f};
         sf::Vector2f perp(-f.y, f.x);
-        sf::CircleShape eye(3.5f);
-        eye.setOrigin(3.5f, 3.5f);
-        eye.setFillColor(sf::Color::White);
-        eye.setPosition(p.pos + f * 8.f + perp * 6.f);
-        window.draw(eye);
-        eye.setPosition(p.pos + f * 8.f - perp * 6.f);
-        window.draw(eye);
+
+        // Cute expressive cartoon hands (reach up when carrying, punch forward when BONKing!)
+        float bonkReach = (p.bonkAnimTimer > 0.f) ? 14.f : 0.f;
+        sf::Vector2f handL = (p.carryingCreatureId >= 0) ? (p.pos + sf::Vector2f(-15.f, -14.f))
+                                                         : (p.pos + f * (13.f + bonkReach) + perp * 16.f);
+        sf::Vector2f handR = (p.carryingCreatureId >= 0) ? (p.pos + sf::Vector2f(15.f, -14.f))
+                                                         : (p.pos + f * (13.f + bonkReach) - perp * 16.f);
+        sf::CircleShape hand(6.f);
+        hand.setOrigin(6.f, 6.f);
+        hand.setFillColor(brighten(bodyCol, 28));
+        hand.setOutlineThickness(2.f);
+        hand.setOutlineColor(sf::Color(20, 25, 32, bodyCol.a));
+        hand.setPosition(handL);
+        window.draw(hand);
+        hand.setPosition(handR);
+        window.draw(hand);
+
+        // Eyes with crisp pupils
+        sf::CircleShape eye(4.5f);
+        eye.setOrigin(4.5f, 4.5f);
+        eye.setFillColor(sf::Color(255, 255, 255, bodyCol.a));
+        sf::CircleShape pupil(2.1f);
+        pupil.setOrigin(2.1f, 2.1f);
+        pupil.setFillColor(sf::Color(15, 18, 25, bodyCol.a));
+
+        sf::Vector2f eyeL = p.pos + f * 7.f + perp * 6.5f;
+        sf::Vector2f eyeR = p.pos + f * 7.f - perp * 6.5f;
+        eye.setPosition(eyeL); window.draw(eye);
+        eye.setPosition(eyeR); window.draw(eye);
+        pupil.setPosition(eyeL + f * 1.8f); window.draw(pupil);
+        pupil.setPosition(eyeR + f * 1.8f); window.draw(pupil);
 
         if (p.carryingCreatureId >= 0) {
             if (const Creature* carried = findCreatureByIdConst(state, p.carryingCreatureId)) {
@@ -1545,12 +1693,15 @@ static void renderMenuScreens(sf::RenderWindow& window, const RenderContext& rc,
     window.draw(bg);
 
     if (state.screen == GameScreen::MainMenu) {
-        for (int i = 0; i < 7; ++i) {
-            float x = 140.f + static_cast<float>(i) * 166.f;
-            float y = 650.f + std::sin(state.elapsedTime * 2.5f + static_cast<float>(i)) * 11.f;
+        // Soft atmospheric title glow + showcase of ALL 10 cartoon Brainrot sprites!
+        drawGlow(window, rc, {W * 0.5f, 65.f}, 240.f, sf::Color(255, 195, 45, 75));
+        for (int i = 0; i < static_cast<int>(CreatureSpecies::Count); ++i) {
+            float x = 86.f + static_cast<float>(i) * 123.f;
+            float y = 635.f + std::sin(state.elapsedTime * 2.6f + static_cast<float>(i) * 0.7f) * 10.f;
+            Mutation showMut = (i == 6) ? Mutation::Rainbow : ((i == 9) ? Mutation::Golden : Mutation::None);
             drawCreatureVisual(window, rc, static_cast<CreatureSpecies>(i),
-                               i == 6 ? Mutation::Rainbow : Mutation::None, 1,
-                               {x, y}, state.elapsedTime * 4.f + static_cast<float>(i), false, state.elapsedTime);
+                               showMut, 1,
+                               {x, y}, state.elapsedTime * 4.2f + static_cast<float>(i), false, state.elapsedTime);
         }
 
         drawText(window, rc, "STEAL MY BRAINROT", {W * 0.5f, 52.f}, 48, sf::Color(255, 215, 55), true);

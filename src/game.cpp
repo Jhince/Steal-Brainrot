@@ -606,6 +606,7 @@ void startNewMatch(GameState& state) {
     state.projectiles.clear();
     state.obstacles.clear();
     state.particles.clear();
+    state.dashGhosts.clear();
     state.floatingTexts.clear();
     state.toasts.clear();
     state.scoreboard.clear();
@@ -823,7 +824,15 @@ void updateGame(GameState& state, float dt,
     updateRandomEvents(state, dt);
     updateMapZonesAndDrops(state, dt, allStealHeld);
 
-    // Update particles
+    // Update particles & Dash afterimages
+    for (auto& dg : state.dashGhosts) {
+        dg.life -= dt;
+    }
+    state.dashGhosts.erase(
+        std::remove_if(state.dashGhosts.begin(), state.dashGhosts.end(),
+                       [](const DashGhost& dg) { return dg.life <= 0.f; }),
+        state.dashGhosts.end());
+
     for (auto& pt : state.particles) {
         pt.pos += pt.vel * dt;
         pt.vel *= (1.f - 2.5f * dt);

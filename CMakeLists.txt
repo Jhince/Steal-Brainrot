@@ -35,6 +35,7 @@ add_executable(StealMyBrainrot
     src/economy.cpp
     src/events.cpp
     src/render.cpp
+    src/textures.cpp
     src/audio.cpp
     src/save.cpp
     src/network.cpp

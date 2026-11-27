@@ -99,7 +99,8 @@ Visi duomenys aprašyti paprastose `struct` struktūrose (`src/types.h`), o visa
 | `src/stealing.h / .cpp` | Vagystės progresas, nešimas, pametimas, aliarmas ir saugumo durys |
 | `src/economy.h / .cpp` | Pajamos, Vault surinkimas, turgaus pjedestalai, mutacijos, pardavimas ir patobulinimai |
 | `src/events.h / .cpp` | 5 atsitiktiniai įvykiai ir jų modifikatoriai |
-| `src/render.h / .cpp` | 2D grafika, hover mygtukai, krypties rodyklės, HUD, Hall of Fame ir LAN Lobby |
+| `src/render.h / .cpp` | 2D grafika, cartoon PNG sprite'ai su *Squash & Stretch* animacijomis, 2.5D sienos, adityvūs švytėjimai (`BlendAdd`), HUD, Hall of Fame ir LAN Lobby |
+| `src/textures.h / .cpp` | `TextureBank` modulis (užkrauna 10 būtybių sprite'us, 4 žemėlapių plytelių tekstūras ir sugeneruoja radialinius šviesos/šešėlių sluoksnius) |
 | `src/audio.h / .cpp` | Garsų sintezė, apsauga nuo spamo ir `.wav` užkrovimas |
 | `src/save.h / .cpp` | Failų skaitymas/rašymas (`settings.cfg` ir `highscores.txt`) |
 | `src/network.h / .cpp` | Server-authoritative LAN Multiplayer per `sf::TcpSocket` ir `sf::UdpSocket` |

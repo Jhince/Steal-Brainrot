@@ -259,6 +259,10 @@ void updatePlayerPhysics(GameState& state, Player& p, float dt, sf::Vector2f mov
         p.dashTimer -= dt;
         float carryDashScale = (p.carryingCreatureId >= 0) ? 0.72f : 1.f;
         p.vel = p.dashDir * (Config::DASH_SPEED * carryDashScale);
+        // Leave crisp translucent Dash afterimages!
+        if (state.dashGhosts.size() < 48) {
+            state.dashGhosts.push_back({p.pos, p.color, p.radius, 0.24f, 0.24f});
+        }
         if (randInt(0, 2) == 0) {
             spawnParticles(state, p.pos, p.color, 1, 40.f, 6.f);
         }

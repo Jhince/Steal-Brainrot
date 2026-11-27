@@ -397,6 +397,14 @@ struct Particle {
     float maxLife = 0.5f;
 };
 
+struct DashGhost {
+    sf::Vector2f pos{0.f, 0.f};
+    sf::Color color = sf::Color::White;
+    float radius = 20.f;
+    float life = 0.25f;
+    float maxLife = 0.25f;
+};
+
 struct FloatingText {
     sf::Vector2f pos{0.f, 0.f};
     std::string text;
@@ -499,6 +507,7 @@ struct GameState {
 
     // Visual juice
     std::vector<Particle> particles;
+    std::vector<DashGhost> dashGhosts;
     std::vector<FloatingText> floatingTexts;
     std::vector<ToastMessage> toasts;
     float screenShakeTimer = 0.f;
